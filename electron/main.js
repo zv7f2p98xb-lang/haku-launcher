@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('node:path');
 const { registerMediaScheme, handleMediaProtocol } = require('./media-protocol');
 const { registerBackgroundIpc } = require('./background');
+const { registerGameIpc } = require('./game/launcher');
 
 const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL;
 const isDev = !app.isPackaged && Boolean(DEV_SERVER_URL);
@@ -82,16 +83,6 @@ function toggleFullScreen(win) {
   win.setFullScreen(!win.isFullScreen());
 }
 
-/**
- * Minecraft süreci başlayınca/kapanınca çağrılacak.
- * Henüz kullanılmıyor: başlatma kodu yazıldığında child process olaylarına bağlanacak.
- */
-// eslint-disable-next-line no-unused-vars
-function setGameRunning(running) {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  mainWindow.webContents.send('game:state', { running: Boolean(running) });
-}
-
 /** IPC mesajının gerçekten bizim penceremizden geldiğini doğrula */
 function trustedWindow(event) {
   const win = BrowserWindow.fromWebContents(event.sender);
@@ -115,6 +106,8 @@ function registerIpcHandlers() {
   ipcMain.handle('window:isFullscreen', (event) => Boolean(trustedWindow(event)?.isFullScreen()));
 
   registerBackgroundIpc(trustedWindow);
+  // Minecraft: sürüm listesi, Java kontrolü, indirme/başlatma, onarım ve loglar (electron/game/)
+  registerGameIpc(trustedWindow, () => mainWindow);
 }
 
 function hardenSecurity() {

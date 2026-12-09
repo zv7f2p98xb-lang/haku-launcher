@@ -33,8 +33,47 @@ contextBridge.exposeInMainWorld('haku', {
     /** → { background: null } | { error: hataKodu } */
     reset: () => ipcRenderer.invoke('background:reset'),
   },
+  // Hata durumunda tüm çağrılar { error: kod, detail? } döner; kodlar arayüzde çevrilir.
   game: {
-    /** cb({ running }) — Minecraft başlatma kodu eklendiğinde main tarafından gönderilir */
+    /** → { settings, gameDir } */
+    getSettings: () => ipcRenderer.invoke('game:getSettings'),
+    /** partial: değişen alanlar (ör. { username, ramMb, showSnapshots }) → { settings } */
+    updateSettings: (partial) => ipcRenderer.invoke('game:updateSettings', partial),
+
+    /**
+     * Ayarlardaki snapshot/eski sürüm filtrelerine göre resmi liste.
+     * → { versions: [{ id, type, releaseTime, installed }], latest, source: 'network' | 'cache' | 'local' }
+     */
+    fetchVersions: (opts) => ipcRenderer.invoke('game:fetchVersions', { refresh: Boolean(opts?.refresh) }),
+
+    /** → { ok: true, java, required } | { ok: false, reason, java, required, downloadUrl } */
+    checkJava: (versionId) => ipcRenderer.invoke('game:checkJava', versionId),
+    /** → { installations: [{ path, version, major, is64Bit }] } */
+    findJava: () => ipcRenderer.invoke('game:findJava'),
+    /** labels: { title, button } → { java, settings } | { canceled: true } | { error: 'notJava' } */
+    chooseJava: (labels) => ipcRenderer.invoke('game:chooseJava', labels),
+    /** Adoptium (Temurin) indirme sayfasını tarayıcıda açar */
+    openJavaDownload: (major) => ipcRenderer.invoke('game:openJavaDownload', major),
+    openGameFolder: () => ipcRenderer.invoke('game:openGameFolder'),
+
+    /** İndirir ve başlatır. Oyun açılınca → { ok: true }; Java sorunu → { error: 'java', java } */
+    launch: (versionId) => ipcRenderer.invoke('game:launch', versionId),
+    /** Dosyaları SHA-1 ile doğrular, bozukları yeniden indirir → { ok, checked, fixed } */
+    repair: (versionId) => ipcRenderer.invoke('game:repair', versionId),
+
+    /** → { phase, action, versionId, running, busy } */
+    getState: () => ipcRenderer.invoke('game:getState'),
+    /** → { logs: [{ time, level, text }] } */
+    getLogs: () => ipcRenderer.invoke('game:getLogs'),
+    clearLogs: () => ipcRenderer.invoke('game:clearLogs'),
+
+    /** cb({ phase, action, versionId, running, busy }) */
     onStateChange: subscribe('game:state'),
+    /** cb({ stage, current, total, percent }) — percent null ise belirsiz ilerleme */
+    onProgress: subscribe('game:progress'),
+    /** cb([{ time, level: 'info' | 'debug' | 'game' | 'error', text }]) */
+    onLog: subscribe('game:log'),
+    /** cb({ versionId, code, crashed }) */
+    onExit: subscribe('game:exit'),
   },
 });

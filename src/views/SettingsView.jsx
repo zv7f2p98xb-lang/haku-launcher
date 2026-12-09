@@ -1,16 +1,25 @@
+import { useCallback, useEffect, useState } from 'react';
 import {
   CircleAlert,
   CircleCheck,
+  Coffee,
+  Download,
   Film,
   FolderOpen,
-  Languages,
+  Gamepad2,
+  Layers,
   Loader2,
   MemoryStick,
+  MonitorCog,
+  RefreshCw,
   RotateCcw,
+  ShieldCheck,
   SlidersHorizontal,
   User,
+  Wand2,
 } from 'lucide-react';
-import { LANGUAGES, useLanguage } from '../i18n/LanguageContext.jsx';
+import { hasTranslation, useLanguage } from '../i18n/LanguageContext.jsx';
+import ProgressBar from '../components/ProgressBar.jsx';
 import { BG_BLUR, BG_DIM } from '../hooks/useBackgroundEffects.js';
 
 export const RAM_MIN = 2;
@@ -38,15 +47,13 @@ function ramHintKey(gb) {
   return 'settings.ram.hints.high';
 }
 
-export default function SettingsView({
-  ram,
-  onRamChange,
-  username,
-  onUsernameChange,
-  background,
-  backgroundEffects,
-}) {
+export default function SettingsView({ gameSettings, version, game, background, backgroundEffects }) {
   const { t } = useLanguage();
+  const { settings, update } = gameSettings;
+  const username = settings.username;
+  const onUsernameChange = (value) => update({ username: value });
+  const ram = Math.min(RAM_MAX, Math.max(RAM_MIN, Math.round(settings.ramMb / 1024)));
+  const onRamChange = (gb) => update({ ramMb: gb * 1024 });
   const fill = ((ram - RAM_MIN) / (RAM_MAX - RAM_MIN)) * 100;
   const errorKey = validateUsername(username);
   const ticks = Array.from({ length: (RAM_MAX - RAM_MIN) / 2 + 1 }, (_, i) => RAM_MIN + i * 2);
@@ -59,9 +66,6 @@ export default function SettingsView({
       </header>
 
       <div className="mt-8 max-w-2xl space-y-5">
-        {/* Dil */}
-        <LanguageCard />
-
         {/* Kullanıcı adı */}
         <div className="glass rounded-2xl p-6">
           <SectionTitle icon={User} title={t('settings.username.title')} subtitle={t('settings.username.subtitle')} />
@@ -138,52 +142,41 @@ export default function SettingsView({
           <p className="mt-4 rounded-lg bg-white/[0.03] px-3 py-2 text-xs text-zinc-400">{t(ramHintKey(ram))}</p>
         </div>
 
+        {/* Java */}
+        <JavaCard gameSettings={gameSettings} />
+
+        {/* Oyun: çözünürlük, JVM argümanları, izolasyon */}
+        <GameCard gameSettings={gameSettings} />
+
+        {/* Sürüm listesi filtreleri */}
+        <div className="glass rounded-2xl p-6">
+          <SectionTitle icon={Layers} title={t('settings.versionList.title')} subtitle={t('settings.versionList.subtitle')} />
+          <div className="mt-5 space-y-4">
+            <ToggleRow
+              label={t('settings.versionList.snapshots')}
+              hint={t('settings.versionList.snapshotsHint')}
+              checked={settings.showSnapshots}
+              onChange={(v) => update({ showSnapshots: v })}
+            />
+            <ToggleRow
+              label={t('settings.versionList.old')}
+              hint={t('settings.versionList.oldHint')}
+              checked={settings.showOldVersions}
+              onChange={(v) => update({ showOldVersions: v })}
+            />
+          </div>
+        </div>
+
+        {/* Launcher davranışı, konsol, düşük güç */}
+        <LauncherCard gameSettings={gameSettings} />
+
+        {/* Dosyaları doğrula / onar */}
+        <RepairCard version={version} game={game} />
+
         {/* Canlı arka plan */}
         <BackgroundCard background={background} effects={backgroundEffects} />
       </div>
     </section>
-  );
-}
-
-function LanguageCard() {
-  const { t, language, setLanguage } = useLanguage();
-  const activeIndex = Math.max(0, LANGUAGES.findIndex((l) => l.code === language));
-
-  return (
-    <div className="glass flex items-center justify-between gap-4 rounded-2xl p-6">
-      <SectionTitle icon={Languages} title={t('settings.language.title')} subtitle={t('settings.language.subtitle')} />
-
-      {/* TR | EN kayan anahtar */}
-      <div
-        role="radiogroup"
-        aria-label={t('settings.language.title')}
-        className="relative grid shrink-0 grid-cols-2 rounded-xl border border-white/10 bg-zinc-950/60 p-1"
-      >
-        <span
-          aria-hidden="true"
-          className="absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-lg bg-cyan-400 shadow-[0_0_18px_rgb(34_211_238/0.45)] transition-transform duration-300 ease-out"
-          style={{ transform: `translateX(${activeIndex * 100}%)` }}
-        />
-        {LANGUAGES.map((lang) => {
-          const active = lang.code === language;
-          return (
-            <button
-              key={lang.code}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              title={lang.name}
-              onClick={() => setLanguage(lang.code)}
-              className={`relative z-10 w-16 rounded-lg py-2 text-xs font-bold tracking-widest transition-colors ${
-                active ? 'text-zinc-950' : 'text-zinc-400 hover:text-zinc-100'
-              }`}
-            >
-              {lang.label}
-            </button>
-          );
-        })}
-      </div>
-    </div>
   );
 }
 
@@ -342,6 +335,391 @@ function EffectSlider({ id, label, valueText, range, value, onChange }) {
         className="haku-range haku-range-sky"
         style={{ '--fill': `${fill}%` }}
       />
+    </div>
+  );
+}
+
+const gameApi = () => window.haku?.game;
+
+const INPUT_CLASS =
+  'w-full rounded-xl border border-white/10 bg-zinc-950/60 px-4 py-2.5 text-sm font-medium text-zinc-100 placeholder:text-zinc-600 focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/15 focus:outline-none';
+const SECONDARY_BUTTON =
+  'flex items-center gap-2 rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-zinc-300 transition-colors hover:border-cyan-400/40 hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-white/10 disabled:hover:text-zinc-300';
+const PRIMARY_BUTTON =
+  'flex items-center gap-2 rounded-lg bg-cyan-400 px-4 py-2 text-xs font-bold text-zinc-950 transition-colors hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-50';
+
+function JavaCard({ gameSettings }) {
+  const { t } = useLanguage();
+  const { settings, update, replace } = gameSettings;
+  const [installs, setInstalls] = useState(null);
+  const [scanning, setScanning] = useState(false);
+  const [error, setError] = useState(null);
+  const available = Boolean(gameApi());
+
+  const scan = useCallback(async () => {
+    if (!gameApi()) return;
+    setScanning(true);
+    const res = await gameApi().findJava();
+    setInstalls(res?.installations ?? []);
+    setScanning(false);
+  }, []);
+
+  useEffect(() => {
+    scan();
+  }, [scan]);
+
+  const choose = async () => {
+    setError(null);
+    const res = await gameApi().chooseJava({
+      title: t('settings.java.dialog.title'),
+      button: t('settings.java.dialog.button'),
+    });
+    if (res?.error) setError(res.error);
+    else if (res?.settings) {
+      replace(res.settings);
+      scan();
+    }
+  };
+
+  const auto = !settings.javaPath;
+
+  return (
+    <div className="glass rounded-2xl p-6">
+      <SectionTitle icon={Coffee} title={t('settings.java.title')} subtitle={t('settings.java.subtitle')} />
+
+      <div className="mt-5 rounded-xl border border-white/10 bg-zinc-950/60 px-4 py-3">
+        <p className="text-[10px] font-semibold tracking-widest text-zinc-500 uppercase">{t('settings.java.current')}</p>
+        <p className="mt-1 truncate font-mono text-xs text-zinc-200" title={settings.javaPath || undefined}>
+          {auto ? t('settings.java.auto') : settings.javaPath}
+        </p>
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button type="button" onClick={choose} disabled={!available} className={PRIMARY_BUTTON}>
+          <FolderOpen className="size-3.5" />
+          {t('settings.java.browse')}
+        </button>
+        <button type="button" onClick={() => update({ javaPath: '' })} disabled={auto} className={SECONDARY_BUTTON}>
+          <Wand2 className="size-3.5" />
+          {t('settings.java.useAuto')}
+        </button>
+        <button
+          type="button"
+          onClick={() => gameApi()?.openJavaDownload(21)}
+          disabled={!available}
+          className={SECONDARY_BUTTON}
+        >
+          <Download className="size-3.5" />
+          {t('settings.java.getJava')}
+        </button>
+      </div>
+
+      {error && (
+        <p className="mt-3 flex items-center gap-1.5 text-xs text-red-300">
+          <CircleAlert className="size-3.5" />
+          {t(`settings.java.errors.${error}`)}
+        </p>
+      )}
+
+      <div className="mt-6 border-t border-white/5 pt-5">
+        <div className="flex items-center justify-between gap-4">
+          <h4 className="text-xs font-semibold tracking-widest text-zinc-400 uppercase">{t('settings.java.detected')}</h4>
+          <button
+            type="button"
+            onClick={scan}
+            disabled={scanning || !available}
+            aria-label={t('settings.java.rescan')}
+            title={t('settings.java.rescan')}
+            className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-white/5 hover:text-cyan-300 disabled:opacity-40"
+          >
+            <RefreshCw className={`size-3.5 ${scanning ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+
+        {installs?.length === 0 && <p className="mt-3 text-xs text-zinc-500">{t('settings.java.noneFound')}</p>}
+        {installs?.length > 0 && (
+          <ul className="mt-3 space-y-1.5">
+            {installs.map((j) => {
+              const selected = settings.javaPath.toLowerCase() === j.path.toLowerCase();
+              return (
+                <li key={j.path}>
+                  <button
+                    type="button"
+                    onClick={() => update({ javaPath: j.path })}
+                    className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors ${
+                      selected ? 'bg-cyan-400/10 ring-1 ring-cyan-400/30' : 'bg-white/[0.03] hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    <span className="shrink-0 rounded bg-cyan-400/10 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300">
+                      Java {j.major}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-zinc-400" title={j.path}>
+                      {j.path}
+                    </span>
+                    {!j.is64Bit && <span className="text-[10px] text-amber-300">32-bit</span>}
+                    {selected && <CircleCheck className="size-4 shrink-0 text-cyan-300" />}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Odaktan çıkınca sınırlara oturtulan sayı kutusu */
+function NumberField({ id, label, value, min, max, onCommit }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+
+  const commit = () => {
+    const n = Math.round(Number(text));
+    const next = Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : value;
+    setText(String(next));
+    if (next !== value) onCommit(next);
+  };
+
+  return (
+    <label htmlFor={id} className="block flex-1">
+      <span className="mb-1.5 block text-xs font-medium text-zinc-400">{label}</span>
+      <input
+        id={id}
+        inputMode="numeric"
+        value={text}
+        onChange={(e) => setText(e.target.value.replace(/\D/g, '').slice(0, 4))}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        className={`${INPUT_CLASS} tabular-nums`}
+      />
+    </label>
+  );
+}
+
+function GameCard({ gameSettings }) {
+  const { t } = useLanguage();
+  const { settings, update, gameDir } = gameSettings;
+  const { resolution } = settings;
+
+  return (
+    <div className="glass rounded-2xl p-6">
+      <SectionTitle icon={Gamepad2} title={t('settings.game.title')} subtitle={t('settings.game.subtitle')} />
+
+      <div className="mt-5 space-y-5">
+        <div>
+          <div className="flex items-end gap-3">
+            <NumberField
+              id="res-width"
+              label={t('settings.game.width')}
+              value={resolution.width}
+              min={320}
+              max={7680}
+              onCommit={(width) => update({ resolution: { width } })}
+            />
+            <span className="pb-3 text-zinc-600">×</span>
+            <NumberField
+              id="res-height"
+              label={t('settings.game.height')}
+              value={resolution.height}
+              min={240}
+              max={4320}
+              onCommit={(height) => update({ resolution: { height } })}
+            />
+          </div>
+          <div className="mt-4">
+            <ToggleRow
+              label={t('settings.game.fullscreen')}
+              checked={resolution.fullscreen}
+              onChange={(fullscreen) => update({ resolution: { fullscreen } })}
+            />
+          </div>
+        </div>
+
+        <label htmlFor="jvm-args" className="block">
+          <span className="mb-1.5 block text-xs font-medium text-zinc-400">{t('settings.game.jvmArgs')}</span>
+          <input
+            id="jvm-args"
+            value={settings.jvmArgs}
+            onChange={(e) => update({ jvmArgs: e.target.value })}
+            spellCheck={false}
+            autoComplete="off"
+            placeholder="-XX:+UseG1GC -XX:MaxGCPauseMillis=50"
+            className={`${INPUT_CLASS} font-mono text-xs`}
+          />
+          <span className="mt-1.5 block text-xs text-zinc-500">{t('settings.game.jvmArgsHint')}</span>
+        </label>
+
+        <ToggleRow
+          label={t('settings.game.isolate')}
+          hint={t('settings.game.isolateHint')}
+          checked={settings.isolateVersions}
+          onChange={(v) => update({ isolateVersions: v })}
+        />
+
+        <div className="flex items-center justify-between gap-4 border-t border-white/5 pt-5">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-zinc-200">{t('settings.game.folder')}</p>
+            <p className="truncate font-mono text-[11px] text-zinc-500" title={gameDir}>
+              {gameDir || '—'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => gameApi()?.openGameFolder()}
+            disabled={!gameApi()}
+            className={SECONDARY_BUTTON}
+          >
+            <FolderOpen className="size-3.5" />
+            {t('settings.game.openFolder')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const BEHAVIORS = ['keep', 'minimize', 'hide', 'close'];
+
+function LauncherCard({ gameSettings }) {
+  const { t } = useLanguage();
+  const { settings, update } = gameSettings;
+
+  return (
+    <div className="glass rounded-2xl p-6">
+      <SectionTitle icon={MonitorCog} title={t('settings.launcher.title')} subtitle={t('settings.launcher.subtitle')} />
+
+      <div className="mt-5">
+        <p className="mb-2 text-xs font-medium text-zinc-400">{t('settings.launcher.onGameStart')}</p>
+        <div role="radiogroup" aria-label={t('settings.launcher.onGameStart')} className="grid grid-cols-4 gap-1.5 rounded-xl border border-white/10 bg-zinc-950/60 p-1">
+          {BEHAVIORS.map((b) => {
+            const active = settings.launcherBehavior === b;
+            return (
+              <button
+                key={b}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => update({ launcherBehavior: b })}
+                className={`rounded-lg px-2 py-2 text-xs font-semibold transition-colors ${
+                  active ? 'bg-cyan-400 text-zinc-950' : 'text-zinc-400 hover:bg-white/5 hover:text-zinc-100'
+                }`}
+              >
+                {t(`settings.launcher.behaviors.${b}`)}
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-2 text-xs text-zinc-500">{t(`settings.launcher.behaviorHints.${settings.launcherBehavior}`)}</p>
+      </div>
+
+      <div className="mt-5 space-y-4 border-t border-white/5 pt-5">
+        <ToggleRow
+          label={t('settings.launcher.console')}
+          hint={t('settings.launcher.consoleHint')}
+          checked={settings.showConsole}
+          onChange={(v) => update({ showConsole: v })}
+        />
+        <ToggleRow
+          label={t('settings.launcher.lowPower')}
+          hint={t('settings.launcher.lowPowerHint')}
+          checked={settings.lowPowerMode}
+          onChange={(v) => update({ lowPowerMode: v })}
+        />
+      </div>
+    </div>
+  );
+}
+
+function RepairCard({ version, game }) {
+  const { t } = useLanguage();
+  const { busy, action, phase, progress, repair, repairResult } = game;
+  const repairing = busy && action === 'repair';
+
+  let message = null;
+  if (repairResult && !repairing) {
+    if (repairResult.ok) {
+      message = {
+        ok: true,
+        text: repairResult.fixed
+          ? t('settings.repair.fixed', { checked: repairResult.checked, fixed: repairResult.fixed })
+          : t('settings.repair.allGood', { checked: repairResult.checked }),
+      };
+    } else {
+      const key = `game.errors.${repairResult.error}`;
+      message = {
+        ok: false,
+        text:
+          repairResult.error === 'repairIncomplete'
+            ? t('settings.repair.incomplete', { remaining: repairResult.remaining })
+            : t(hasTranslation(key) ? key : 'game.errors.unknown'),
+      };
+    }
+  }
+
+  return (
+    <div className="glass rounded-2xl p-6">
+      <div className="flex items-start justify-between gap-4">
+        <SectionTitle
+          icon={ShieldCheck}
+          title={t('settings.repair.title')}
+          subtitle={t('settings.repair.subtitle', { version: version || '—' })}
+        />
+        <button
+          type="button"
+          onClick={() => repair(version)}
+          disabled={!version || busy}
+          className={`${SECONDARY_BUTTON} shrink-0`}
+        >
+          {repairing ? <Loader2 className="size-3.5 animate-spin" /> : <ShieldCheck className="size-3.5" />}
+          {t('settings.repair.button')}
+        </button>
+      </div>
+
+      {repairing && phase !== 'idle' && (
+        <div className="mt-5">
+          <ProgressBar
+            value={progress?.percent ?? null}
+            label={t(`home.stages.${progress?.stage ?? 'versionJson'}`)}
+            detail={progress?.total > 0 && progress.stage !== 'jar' ? t('home.fileCount', { done: progress.current, total: progress.total }) : null}
+          />
+        </div>
+      )}
+
+      {message && (
+        <p className={`mt-4 flex items-center gap-1.5 text-xs ${message.ok ? 'text-emerald-300/90' : 'text-red-300'}`}>
+          {message.ok ? <CircleCheck className="size-3.5" /> : <CircleAlert className="size-3.5" />}
+          {message.text}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Etiket + açıklama + açma/kapama anahtarı */
+function ToggleRow({ label, hint, checked, onChange }) {
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-zinc-200">{label}</p>
+        {hint && <p className="mt-0.5 text-xs text-zinc-500">{hint}</p>}
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        onClick={() => onChange(!checked)}
+        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+          checked ? 'bg-cyan-400 shadow-[0_0_14px_rgb(34_211_238/0.4)]' : 'bg-white/10'
+        }`}
+      >
+        <span
+          className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-zinc-50 shadow transition-transform duration-200 ${
+            checked ? 'translate-x-5' : ''
+          }`}
+        />
+      </button>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { House, Layers, Settings } from 'lucide-react';
+import { House, Layers, Settings, TerminalSquare } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext.jsx';
 
 // Etiketler çeviri dosyalarındadır: nav.<id>
@@ -8,8 +8,9 @@ export const TABS = [
   { id: 'settings', icon: Settings },
 ];
 
-export default function Sidebar({ active, onChange }) {
+export default function Sidebar({ active, onChange, consoleOpen, onToggleConsole, gameActive }) {
   const { t } = useLanguage();
+  const consoleLabel = t('console.toggle');
 
   return (
     <nav className="relative z-10 flex w-[72px] shrink-0 flex-col items-center border-r border-white/5 bg-zinc-950/70 py-4 backdrop-blur-xl">
@@ -47,6 +48,29 @@ export default function Sidebar({ active, onChange }) {
           );
         })}
       </ul>
+
+      {/* Oyun konsolu: en altta */}
+      <div className="group relative mt-auto">
+        <button
+          type="button"
+          aria-label={consoleLabel}
+          aria-pressed={consoleOpen}
+          onClick={onToggleConsole}
+          className={`relative flex size-11 items-center justify-center rounded-xl transition-all duration-200 ${
+            consoleOpen
+              ? 'bg-cyan-400/15 text-cyan-300 ring-1 ring-cyan-400/30'
+              : 'text-zinc-500 hover:bg-white/5 hover:text-zinc-200'
+          }`}
+        >
+          <TerminalSquare className="size-5" strokeWidth={consoleOpen ? 2.25 : 1.75} />
+          {gameActive && (
+            <span className="absolute top-2 right-2 size-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgb(52_211_153)]" />
+          )}
+        </button>
+        <span className="pointer-events-none absolute top-1/2 left-full ml-3 -translate-x-1 -translate-y-1/2 whitespace-nowrap rounded-md border border-white/10 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-zinc-200 opacity-0 shadow-xl transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100">
+          {consoleLabel}
+        </span>
+      </div>
     </nav>
   );
 }

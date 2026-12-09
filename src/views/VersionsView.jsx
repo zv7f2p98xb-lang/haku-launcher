@@ -1,15 +1,30 @@
-import { useMemo, useState } from 'react';
-import { Check, Download, HardDrive, Search } from 'lucide-react';
-import { VERSIONS } from '../data/versions.js';
+import { useEffect, useMemo, useState } from 'react';
+import { Check, CloudOff, Download, HardDrive, Loader2, RefreshCw, Search } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext.jsx';
+import VersionTypeBadge from '../components/VersionTypeBadge.jsx';
 
-// Etiketler çeviri dosyalarındadır: versions.filters.<id>
-const FILTERS = ['all', 'release', 'snapshot', 'installed'];
+// Liste 900+ sürüm içerebiliyor; cam efektli satırları parça parça göster
+const PAGE_SIZE = 120;
+const OLD_TYPES = new Set(['old_alpha', 'old_beta']);
 
-export default function VersionsView({ version, onVersionChange, onPlay }) {
+export default function VersionsView({ version, onVersionChange, onPlay, versions, filters, busy }) {
   const { t } = useLanguage();
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
+  const [limit, setLimit] = useState(PAGE_SIZE);
+
+  // Etiketler çeviri dosyalarındadır: versions.filters.<id>
+  const filterIds = useMemo(
+    () => [
+      'all',
+      'release',
+      ...(filters.showSnapshots ? ['snapshot'] : []),
+      ...(filters.showOldVersions ? ['old'] : []),
+      'installed',
+    ],
+    [filters.showSnapshots, filters.showOldVersions],
+  );
+  const activeFilter = filterIds.includes(filter) ? filter : 'all';
 
   const dateFormat = useMemo(
     () => new Intl.DateTimeFormat(t('meta.dateLocale'), { day: 'numeric', month: 'long', year: 'numeric' }),
@@ -18,12 +33,18 @@ export default function VersionsView({ version, onVersionChange, onPlay }) {
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return VERSIONS.filter((v) => {
-      if (filter === 'installed' && !v.installed) return false;
-      if ((filter === 'release' || filter === 'snapshot') && v.type !== filter) return false;
+    return versions.versions.filter((v) => {
+      if (activeFilter === 'installed' && !v.installed) return false;
+      if (activeFilter === 'old' && !OLD_TYPES.has(v.type)) return false;
+      if ((activeFilter === 'release' || activeFilter === 'snapshot') && v.type !== activeFilter) return false;
       return !q || v.id.toLowerCase().includes(q);
     });
-  }, [filter, query]);
+  }, [versions.versions, activeFilter, query]);
+
+  // Filtre/arama değişince baştan başla
+  useEffect(() => setLimit(PAGE_SIZE), [activeFilter, query]);
+
+  const offline = versions.source === 'cache' || versions.source === 'local';
 
   return (
     <section className="animate-fade-in flex h-full flex-col bg-gradient-to-b from-slate-900/60 to-zinc-950 px-10 pt-10">
@@ -33,26 +54,38 @@ export default function VersionsView({ version, onVersionChange, onPlay }) {
           <p className="mt-1 text-sm text-zinc-500">{t('versions.subtitle')}</p>
         </div>
 
-        <label className="glass flex w-64 items-center gap-2 rounded-xl px-3 py-2 focus-within:border-cyan-400/40">
-          <Search className="size-4 text-zinc-500" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('versions.searchPlaceholder')}
-            aria-label={t('versions.searchPlaceholder')}
-            className="w-full bg-transparent text-sm text-zinc-200 placeholder:text-zinc-600 focus:outline-none"
-          />
-        </label>
+        <div className="flex items-center gap-2">
+          <label className="glass flex w-64 items-center gap-2 rounded-xl px-3 py-2 focus-within:border-cyan-400/40">
+            <Search className="size-4 text-zinc-500" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t('versions.searchPlaceholder')}
+              aria-label={t('versions.searchPlaceholder')}
+              className="w-full bg-transparent text-sm text-zinc-200 placeholder:text-zinc-600 focus:outline-none"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => versions.reload(true)}
+            disabled={versions.loading}
+            aria-label={t('versions.refresh')}
+            title={t('versions.refresh')}
+            className="glass flex size-10 items-center justify-center rounded-xl text-zinc-400 transition-colors hover:border-cyan-400/40 hover:text-cyan-200 disabled:opacity-50"
+          >
+            <RefreshCw className={`size-4 ${versions.loading ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
       </header>
 
-      <div className="mt-6 flex gap-2">
-        {FILTERS.map((id) => (
+      <div className="mt-6 flex items-center gap-2">
+        {filterIds.map((id) => (
           <button
             key={id}
             type="button"
             onClick={() => setFilter(id)}
             className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-              filter === id
+              activeFilter === id
                 ? 'bg-cyan-400 text-zinc-950'
                 : 'bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-zinc-200'
             }`}
@@ -60,11 +93,28 @@ export default function VersionsView({ version, onVersionChange, onPlay }) {
             {t(`versions.filters.${id}`)}
           </button>
         ))}
+
+        {offline && (
+          <span className="ml-auto flex items-center gap-1.5 rounded-lg bg-amber-400/10 px-3 py-1.5 text-xs font-medium text-amber-300">
+            <CloudOff className="size-3.5" />
+            {t(`versions.source.${versions.source}`)}
+          </span>
+        )}
       </div>
 
       <ul className="mt-5 -mr-4 flex-1 space-y-2 overflow-y-auto pr-4 pb-10">
-        {list.length === 0 && <li className="py-16 text-center text-sm text-zinc-600">{t('versions.empty')}</li>}
-        {list.map((v) => {
+        {versions.loading && versions.versions.length === 0 && (
+          <li className="flex items-center justify-center gap-2 py-16 text-sm text-zinc-500">
+            <Loader2 className="size-4 animate-spin" />
+            {t('versions.loading')}
+          </li>
+        )}
+        {!versions.loading && list.length === 0 && (
+          <li className="py-16 text-center text-sm text-zinc-600">
+            {versions.error ? t(`versions.errors.${versions.error === 'desktopOnly' ? 'desktopOnly' : 'unknown'}`) : t('versions.empty')}
+          </li>
+        )}
+        {list.slice(0, limit).map((v) => {
           const selected = v.id === version;
           return (
             <li
@@ -83,20 +133,17 @@ export default function VersionsView({ version, onVersionChange, onPlay }) {
 
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <span className="font-semibold text-zinc-100">
-                    {t('common.minecraftVersion', { version: v.id })}
-                  </span>
-                  <span
-                    className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                      v.type === 'snapshot' ? 'bg-amber-400/10 text-amber-300' : 'bg-white/5 text-zinc-400'
-                    }`}
-                  >
-                    {t(`common.versionTypes.${v.type}`)}
-                  </span>
+                  <span className="font-semibold text-zinc-100">{t('common.minecraftVersion', { version: v.id })}</span>
+                  <VersionTypeBadge type={v.type} />
+                  {v.id === versions.latest?.release && (
+                    <span className="rounded bg-cyan-400/10 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-300">
+                      {t('versions.latest')}
+                    </span>
+                  )}
                 </div>
                 <p className="mt-0.5 text-xs text-zinc-500">
-                  {dateFormat.format(new Date(v.date))}
-                  {' · '}
+                  {v.releaseTime && dateFormat.format(new Date(v.releaseTime))}
+                  {v.releaseTime && ' · '}
                   {v.installed ? t('versions.installed') : t('versions.notInstalled')}
                 </p>
               </div>
@@ -104,8 +151,9 @@ export default function VersionsView({ version, onVersionChange, onPlay }) {
               {selected ? (
                 <button
                   type="button"
-                  onClick={onPlay}
-                  className="flex items-center gap-1.5 rounded-lg bg-cyan-400 px-4 py-2 text-xs font-bold text-zinc-950 transition-colors hover:bg-cyan-300"
+                  onClick={() => onPlay(v.id)}
+                  disabled={busy}
+                  className="flex items-center gap-1.5 rounded-lg bg-cyan-400 px-4 py-2 text-xs font-bold text-zinc-950 transition-colors hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Check className="size-3.5" strokeWidth={3} />
                   {t('versions.selectedPlay')}
@@ -114,7 +162,8 @@ export default function VersionsView({ version, onVersionChange, onPlay }) {
                 <button
                   type="button"
                   onClick={() => onVersionChange(v.id)}
-                  className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-zinc-300 transition-colors hover:border-cyan-400/40 hover:text-cyan-200"
+                  disabled={busy}
+                  className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-zinc-300 transition-colors hover:border-cyan-400/40 hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {t('versions.select')}
                 </button>
@@ -122,6 +171,17 @@ export default function VersionsView({ version, onVersionChange, onPlay }) {
             </li>
           );
         })}
+        {list.length > limit && (
+          <li className="pt-2 text-center">
+            <button
+              type="button"
+              onClick={() => setLimit((l) => l + PAGE_SIZE)}
+              className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-zinc-400 transition-colors hover:border-cyan-400/40 hover:text-cyan-200"
+            >
+              {t('versions.showMore', { count: list.length - limit })}
+            </button>
+          </li>
+        )}
       </ul>
     </section>
   );

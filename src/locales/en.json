@@ -20,27 +20,39 @@
   },
   "common": {
     "minecraftVersion": "Minecraft {{version}}",
+    "percent": "{{value}}%",
     "versionTypes": {
       "release": "Release",
-      "snapshot": "Snapshot"
+      "snapshot": "Snapshot",
+      "old_beta": "Beta",
+      "old_alpha": "Alpha"
     }
   },
   "home": {
     "tagline": "Fast as ice, clean as snow.",
-    "completed": "Completed",
     "downloadSize": "{{done}} / {{total}} MB",
-    "cancelDownload": "Cancel download",
+    "fileCount": "{{done}} / {{total}}",
     "versionSelectLabel": "Version",
+    "noVersion": "No version selected",
     "stages": {
-      "manifest": "Fetching version info",
-      "libraries": "Downloading libraries",
-      "assets": "Downloading assets",
-      "verify": "Verifying files"
+      "versionJson": "Fetching version info...",
+      "java": "Checking Java...",
+      "verify": "Verifying files...",
+      "jar": "Downloading game...",
+      "natives": "Downloading native libraries...",
+      "libraries": "Downloading libraries...",
+      "assetIndex": "Downloading asset index...",
+      "assets": "Downloading assets...",
+      "assetsCopy": "Preparing legacy assets...",
+      "launching": "Starting Minecraft..."
     },
     "play": {
       "idle": "PLAY",
+      "preparing": "PREPARING",
       "downloading": "DOWNLOADING",
-      "ready": "READY"
+      "launching": "LAUNCHING",
+      "running": "RUNNING",
+      "repairing": "REPAIRING"
     }
   },
   "versions": {
@@ -48,24 +60,87 @@
     "subtitle": "Choose the Minecraft version you want to play.",
     "searchPlaceholder": "Search versions…",
     "empty": "No versions match this filter.",
+    "loading": "Loading versions…",
     "installed": "Installed",
     "notInstalled": "Not downloaded",
+    "latest": "Latest",
     "select": "Select",
     "selectedPlay": "Selected · Play",
+    "refresh": "Refresh version list",
+    "showMore": "Show more ({{count}} left)",
     "filters": {
       "all": "All",
       "release": "Releases",
       "snapshot": "Snapshots",
+      "old": "Alpha / Beta",
       "installed": "Installed"
+    },
+    "source": {
+      "cache": "Offline · saved list",
+      "local": "Offline · installed only"
+    },
+    "errors": {
+      "desktopOnly": "The version list is only available in the desktop app.",
+      "unknown": "Couldn't load the version list."
+    }
+  },
+  "console": {
+    "title": "Game Console",
+    "toggle": "Game console",
+    "copy": "Copy logs",
+    "clear": "Clear logs",
+    "close": "Close console",
+    "empty": "No logs yet. Output appears here when you download or launch a version.",
+    "phase": {
+      "idle": "Idle",
+      "preparing": "Preparing",
+      "verifying": "Verifying",
+      "downloading": "Downloading",
+      "launching": "Launching",
+      "running": "Running"
+    }
+  },
+  "game": {
+    "crash": {
+      "title": "Minecraft closed unexpectedly",
+      "body": "The game exited with code {{code}}. Check the console for the error."
+    },
+    "actions": {
+      "openConsole": "Open console",
+      "openSettings": "Open settings",
+      "dismiss": "Dismiss"
+    },
+    "java": {
+      "title": "Java {{required}} or newer is required",
+      "download": "Get Java {{required}}",
+      "reasons": {
+        "notFound": "No Java installation was found on this computer. Install Java {{required}} (Temurin) and press PLAY again.",
+        "tooOld": "The Java found (Java {{found}}) is too old for this version. Install Java {{required}} or newer.",
+        "customInvalid": "The Java path in Settings doesn't work. Choose another one or switch back to automatic detection."
+      }
+    },
+    "errors": {
+      "title": "Couldn't start the game",
+      "invalidUsername": "Set a valid username first",
+      "unknown": "Something went wrong. The console has the details.",
+      "busy": "Another download or launch is already running.",
+      "invalidVersion": "That version name isn't valid.",
+      "offline": "No internet connection. This version hasn't been downloaded yet.",
+      "unknownVersion": "This version wasn't found in Mojang's version list.",
+      "network": "Couldn't reach Mojang's servers. Check your connection.",
+      "badManifest": "Mojang's version list couldn't be read.",
+      "badUrl": "Blocked a download from an unexpected address.",
+      "corruptDownload": "A downloaded file failed verification. Try again.",
+      "launchFailed": "Minecraft couldn't be started.",
+      "repairFailed": "The files couldn't be repaired.",
+      "repairIncomplete": "Some files couldn't be repaired.",
+      "desktopOnly": "Playing is only available in the desktop app.",
+      "unauthorized": "Unauthorized request."
     }
   },
   "settings": {
     "title": "Settings",
     "subtitle": "Changes are saved automatically.",
-    "language": {
-      "title": "Dil / Language",
-      "subtitle": "The interface language changes instantly."
-    },
     "username": {
       "title": "Username",
       "subtitle": "The name shown in game.",
@@ -89,6 +164,76 @@
         "modded": "Good for large modpacks and shaders.",
         "high": "Very high. Make sure your system keeps enough RAM free."
       }
+    },
+    "java": {
+      "title": "Java",
+      "subtitle": "The Java runtime used to start the game.",
+      "current": "In use",
+      "auto": "Automatic: the best match for each version",
+      "browse": "Browse…",
+      "useAuto": "Use automatic",
+      "getJava": "Download Java",
+      "detected": "Detected installations",
+      "rescan": "Scan again",
+      "noneFound": "No Java found. Download Java 21 for current versions, or Java 8 for 1.16.5 and older.",
+      "dialog": {
+        "title": "Choose javaw.exe",
+        "button": "Choose"
+      },
+      "errors": {
+        "notJava": "That file isn't a working java or javaw executable.",
+        "unauthorized": "Unauthorized request."
+      }
+    },
+    "game": {
+      "title": "Game",
+      "subtitle": "Window size, JVM arguments and game folders.",
+      "width": "Width",
+      "height": "Height",
+      "fullscreen": "Start in full screen",
+      "jvmArgs": "JVM arguments",
+      "jvmArgsHint": "Optional. Separate arguments with spaces. Memory is set by the RAM slider.",
+      "isolate": "Separate folder per version",
+      "isolateHint": "Worlds, settings and mods are kept apart for each version (instances/<version>).",
+      "folder": "Game folder",
+      "openFolder": "Open folder"
+    },
+    "versionList": {
+      "title": "Version List",
+      "subtitle": "Which versions appear in the lists.",
+      "snapshots": "Show snapshots",
+      "snapshotsHint": "Weekly test builds. They can be unstable.",
+      "old": "Show old versions (Alpha / Beta)",
+      "oldHint": "Classic versions from 2009–2011."
+    },
+    "launcher": {
+      "title": "Launcher",
+      "subtitle": "What the launcher does while you play.",
+      "onGameStart": "When the game opens",
+      "behaviors": {
+        "keep": "Keep open",
+        "minimize": "Minimize",
+        "hide": "Hide",
+        "close": "Close"
+      },
+      "behaviorHints": {
+        "keep": "The launcher stays on screen.",
+        "minimize": "The launcher minimizes and comes back when the game closes.",
+        "hide": "The launcher hides and comes back when the game closes.",
+        "close": "The launcher quits. The game keeps running."
+      },
+      "console": "Game console",
+      "consoleHint": "Opens live logs automatically when a download or launch starts.",
+      "lowPower": "Low power mode",
+      "lowPowerHint": "Keeps the background video paused."
+    },
+    "repair": {
+      "title": "Verify / Repair Files",
+      "subtitle": "Checks Minecraft {{version}} and downloads missing or broken files again.",
+      "button": "Verify files",
+      "allGood": "All good: {{checked}} files checked.",
+      "fixed": "Repaired: {{fixed}} of {{checked}} files replaced.",
+      "incomplete": "{{remaining}} files couldn't be repaired. Check your connection and try again."
     },
     "background": {
       "title": "Live Background",

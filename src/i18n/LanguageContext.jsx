@@ -1,16 +1,10 @@
 import { createContext, Fragment, isValidElement, useCallback, useContext, useEffect, useMemo } from 'react';
-import usePersistentState from '../hooks/usePersistentState.js';
-import tr from '../locales/tr.json';
 import en from '../locales/en.json';
 
-export const LANGUAGES = [
-  { code: 'tr', label: 'TR', name: 'Türkçe' },
-  { code: 'en', label: 'EN', name: 'English' },
-];
-
-const DICTIONARIES = { tr, en };
-const DEFAULT_LANGUAGE = 'tr';
-const STORAGE_KEY = 'haku.language';
+// Arayüz yalnızca İngilizce. Metinler yine de tek bir dosyada (locales/en.json) tutulur ve
+// t() ile okunur; ileride dil eklemek gerekirse altyapı hazır.
+const LANGUAGE = 'en';
+const DICTIONARY = en;
 const PLACEHOLDER = /\{\{(\w+)\}\}/g;
 
 /** "a.b.c" yolunu sözlükte çözer. */
@@ -44,43 +38,40 @@ function interpolate(template, params) {
   return parts.map((part, i) => <Fragment key={i}>{part}</Fragment>);
 }
 
+/** Çeviri anahtarı sözlükte var mı? (ör. main'den gelen hata kodları için yedek metin seçerken) */
+export function hasTranslation(key) {
+  return lookup(DICTIONARY, key) !== undefined;
+}
+
 const LanguageContext = createContext(null);
 
 export function LanguageProvider({ children }) {
-  const [stored, setStored] = usePersistentState(STORAGE_KEY, DEFAULT_LANGUAGE);
-  const language = stored in DICTIONARIES ? stored : DEFAULT_LANGUAGE;
-
-  const setLanguage = useCallback(
-    (code) => {
-      if (code in DICTIONARIES) setStored(code);
-    },
-    [setStored],
-  );
-
-  // Ekran okuyucular ve tarayıcı için <html lang="..">
+  // Ekran okuyucular ve tarayıcı için <html lang="..">; eski sürümden kalan dil tercihini temizle
   useEffect(() => {
-    document.documentElement.lang = language;
-  }, [language]);
+    document.documentElement.lang = LANGUAGE;
+    try {
+      localStorage.removeItem('haku.language');
+    } catch {
+      /* depolama yoksa yoksay */
+    }
+  }, []);
 
-  const t = useCallback(
-    (key, params) => {
-      const template = lookup(DICTIONARIES[language], key) ?? lookup(DICTIONARIES[DEFAULT_LANGUAGE], key);
-      if (template === undefined) {
-        if (import.meta.env.DEV) console.warn(`[i18n] Eksik çeviri anahtarı: ${key}`);
-        return key;
-      }
-      return interpolate(template, params);
-    },
-    [language],
-  );
+  const t = useCallback((key, params) => {
+    const template = lookup(DICTIONARY, key);
+    if (template === undefined) {
+      if (import.meta.env.DEV) console.warn(`[i18n] Missing translation key: ${key}`);
+      return key;
+    }
+    return interpolate(template, params);
+  }, []);
 
-  const value = useMemo(() => ({ language, setLanguage, t }), [language, setLanguage, t]);
+  const value = useMemo(() => ({ language: LANGUAGE, t }), [t]);
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 }
 
-/** { language, setLanguage, t } */
+/** { language, t } */
 export function useLanguage() {
   const ctx = useContext(LanguageContext);
-  if (!ctx) throw new Error('useLanguage, LanguageProvider içinde kullanılmalı.');
+  if (!ctx) throw new Error('useLanguage must be used inside LanguageProvider.');
   return ctx;
 }

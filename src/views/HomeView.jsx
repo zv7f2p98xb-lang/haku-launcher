@@ -1,15 +1,49 @@
 import { forwardRef, useRef } from 'react';
-import { CircleCheck, Loader2, Square } from 'lucide-react';
+import { Gamepad2, Loader2 } from 'lucide-react';
 import VersionSelect from '../components/VersionSelect.jsx';
 import ProgressBar from '../components/ProgressBar.jsx';
+import GameAlert from '../components/GameAlert.jsx';
 import { useLanguage } from '../i18n/LanguageContext.jsx';
 import playSnow from '../assets/play-snow.webm';
 import playButton from '../assets/play-button.png';
 
-export default function HomeView({ version, onVersionChange, download }) {
+/** Main'deki aşamadan OYNA butonu durumuna */
+function buttonStatus(phase, action) {
+  if (phase === 'idle') return 'idle';
+  if (phase === 'running') return 'running';
+  if (action === 'repair') return 'repairing';
+  if (phase === 'downloading') return 'downloading';
+  if (phase === 'launching') return 'launching';
+  return 'preparing';
+}
+
+const MB = 1024 * 1024;
+
+export default function HomeView({
+  version,
+  onVersionChange,
+  versions,
+  game,
+  onPlay,
+  crash,
+  onDismissAlert,
+  onOpenSettings,
+  onOpenConsole,
+}) {
   const { t } = useLanguage();
-  const { status, progress, stageKey, downloadedMb, totalMb, start, cancel } = download;
-  const busy = status !== 'idle';
+  const { phase, action, busy, progress } = game;
+  const status = buttonStatus(phase, action);
+  // İlerleme alanı yalnızca indirme / hazırlık / başlatma sürerken; boştayken ve oyun açıkken hiç yok
+  const showProgress = busy && phase !== 'running';
+
+  const stage = progress?.stage ?? 'versionJson';
+  let detail = null;
+  if (progress?.total > 0) {
+    detail =
+      stage === 'jar'
+        ? t('home.downloadSize', { done: Math.round(progress.current / MB), total: Math.round(progress.total / MB) })
+        : t('home.fileCount', { done: progress.current, total: progress.total });
+  }
 
   return (
     // Canlı video arka plan App seviyesinde (main'in en altında) sabit durur; burada yalnızca arayüz var
@@ -25,51 +59,45 @@ export default function HomeView({ version, onVersionChange, download }) {
             </span>
             <span className="hero-logo-face">{t('app.heroTitle')}</span>
           </h1>
-          <p className="mt-4 max-w-xl text-sm leading-relaxed text-zinc-400">
-            {t('home.tagline')}
-          </p>
+          <p className="mt-4 max-w-xl text-sm leading-relaxed text-zinc-400">{t('home.tagline')}</p>
         </div>
 
         {/* Alt kontrol çubuğu */}
         <div>
-          <div className="glass flex items-end justify-between gap-6 rounded-2xl p-4 shadow-2xl shadow-black/40">
-            <VersionSelect value={version} onChange={onVersionChange} disabled={busy} />
+          <GameAlert
+            launchError={game.launchError}
+            crash={crash}
+            onDismiss={onDismissAlert}
+            onOpenSettings={onOpenSettings}
+            onOpenConsole={onOpenConsole}
+          />
 
-            {/* İlerleme ve durum yalnızca indirme / başlatma sürerken; boştayken alan hiç yok */}
-            {busy && (
+          <div className="glass flex items-end justify-between gap-6 rounded-2xl p-4 shadow-2xl shadow-black/40">
+            <VersionSelect
+              value={version}
+              onChange={onVersionChange}
+              versions={versions.versions}
+              loading={versions.loading}
+              disabled={busy}
+            />
+
+            {showProgress && (
               <div className="min-w-0 flex-1 pb-1">
                 <ProgressBar
-                  value={progress}
-                  label={status === 'ready' ? t('home.completed') : t(`home.stages.${stageKey}`)}
-                  detail={t('home.downloadSize', { done: downloadedMb, total: totalMb })}
+                  value={progress?.percent ?? null}
+                  label={t(`home.stages.${stage}`)}
+                  detail={detail}
                 />
               </div>
             )}
 
-            {status === 'downloading' && (
-              <button
-                type="button"
-                onClick={cancel}
-                aria-label={t('home.cancelDownload')}
-                title={t('home.cancelDownload')}
-                className="flex size-14 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-zinc-400 transition-colors hover:border-red-400/40 hover:bg-red-500/10 hover:text-red-300"
-              >
-                <Square className="size-4" fill="currentColor" />
-              </button>
-            )}
-
-            <PlayButton status={status} onClick={start} />
+            <PlayButton status={status} onClick={onPlay} disabled={!version} />
           </div>
         </div>
       </div>
     </section>
   );
 }
-
-const BUSY_ICONS = {
-  downloading: <Loader2 className="size-5 animate-spin" />,
-  ready: <CircleCheck className="size-5" />,
-};
 
 // Buz görselinin kendi şekli: kar ve parlama dikdörtgen butona değil, buzun içine kırpılır
 const ICE_MASK = {
@@ -104,9 +132,10 @@ const ButtonSnow = forwardRef(function ButtonSnow(_, ref) {
 /**
  * OYNA butonu: buz bloğu görseli. "PLAY" yazısı görselin içinde, iki dilde de aynı görünür;
  * ekran okuyucular için çevrilmiş metin aria-label'da.
- * İndirme / hazır durumlarında görselin üstü buzlu bir katmanla örtülür ve durum yazısı gösterilir.
+ * İndirme / başlatma / oyun açıkken buton kilitlenir, görselin üstü buzlu bir katmanla
+ * örtülür ve durum yazısı gösterilir.
  */
-function PlayButton({ status, onClick }) {
+function PlayButton({ status, onClick, disabled }) {
   const { t } = useLanguage();
   const idle = status === 'idle';
   const label = t(`home.play.${status}`);
@@ -126,8 +155,9 @@ function PlayButton({ status, onClick }) {
       onMouseLeave={stopSnow}
       onFocus={startSnow}
       onBlur={stopSnow}
-      disabled={!idle}
+      disabled={!idle || disabled}
       aria-label={label}
+      aria-busy={!idle}
       title={idle ? label : undefined}
       className="group relative aspect-[563/168] h-16 shrink-0 rounded-xl transition-transform duration-200 outline-none hover:scale-[1.04] focus-visible:scale-[1.04] active:scale-[0.97] disabled:cursor-default disabled:hover:scale-100"
     >
@@ -147,13 +177,13 @@ function PlayButton({ status, onClick }) {
         {/* Parlama efekti */}
         <span className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/45 to-transparent transition-transform duration-700 group-hover:translate-x-full group-disabled:hidden" />
 
-        {/* İndirme / hazır: görseldeki PLAY yazısını buzlu bir katmanla ört */}
+        {/* Meşgulken: görseldeki PLAY yazısını buzlu bir katmanla ört */}
         {!idle && <span className="absolute inset-0 bg-sky-950/70 backdrop-blur-[3px]" />}
       </span>
 
       {!idle && (
         <span className="relative z-10 flex size-full items-center justify-center gap-2.5 text-sm font-black tracking-[0.2em] text-cyan-50 drop-shadow-[0_0_6px_rgb(34_211_238/0.6)]">
-          {BUSY_ICONS[status]}
+          {status === 'running' ? <Gamepad2 className="size-5" /> : <Loader2 className="size-5 animate-spin" />}
           {label}
         </span>
       )}
