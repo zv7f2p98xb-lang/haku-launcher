@@ -1,0 +1,183 @@
+@import 'tailwindcss';
+
+/*
+ * Minecraft fontu: oyunun kendi bitmap font resimlerinden (client.jar) üretildi.
+ * 1em = 10 font pikseli. Kalın sürüm Minecraft'taki gibi her pikseli 1 piksel sağa kopyalar.
+ * Fontta olmayan karakterler (ör. Japonca) sistem fontuna düşer.
+ */
+@font-face {
+  font-family: 'Haku Minecraft';
+  src: url('./assets/fonts/minecraft-regular.woff') format('woff');
+  font-weight: 100 500;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Haku Minecraft';
+  src: url('./assets/fonts/minecraft-bold.woff') format('woff');
+  font-weight: 600 900;
+  font-style: normal;
+  font-display: block;
+}
+
+@theme {
+  --font-sans: 'Haku Minecraft', 'Yu Gothic UI', 'Segoe UI', system-ui, sans-serif;
+  --animate-snow: snow linear infinite;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-fade-in: fade-in 0.25s ease-out both;
+
+  @keyframes snow {
+    from { transform: translate3d(0, -10vh, 0); }
+    to { transform: translate3d(2vw, 110vh, 0); }
+  }
+
+  @keyframes shimmer {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(100%); }
+  }
+
+  @keyframes fade-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
+/* Cam efekti */
+@utility glass {
+  background-color: rgb(24 24 27 / 0.55);
+  backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid rgb(255 255 255 / 0.07);
+}
+
+/* Çerçevesiz pencerede sürüklenebilir alanlar */
+@utility drag {
+  -webkit-app-region: drag;
+}
+
+@utility no-drag {
+  -webkit-app-region: no-drag;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background-color: var(--color-zinc-950);
+  color: var(--color-zinc-200);
+  user-select: none;
+  /* Piksel font: tarayıcı sahte kalın/eğik üretmesin, kalın için kendi kalın dosyamız var */
+  font-synthesis: none;
+}
+
+input {
+  user-select: text;
+}
+
+/*
+ * Ana sayfa HAKU başlığı: Minecraft logosu gibi 3D blok yazı.
+ * --logo-px = bir font pikseli (fontta 1em = 10 piksel). Doku ve derinlik buna göre hizalanır.
+ */
+.hero-logo {
+  --logo-px: 0.1em;
+  position: relative;
+  display: inline-block;
+  line-height: 1;
+  letter-spacing: 0;
+  filter: drop-shadow(0 0.18em 0.25em rgb(0 0 0 / 0.55)) drop-shadow(0 0 0.35em rgb(34 211 238 / 0.18));
+}
+
+.hero-logo-depth {
+  position: absolute;
+  inset: 0;
+  color: rgb(37 126 156);
+  /* 2 font pikseli derinlik: 1/8 piksellik adımlarla yığılan katmanlar, en arkası en koyu */
+  text-shadow:
+    calc(var(--logo-px) * 0.125) calc(var(--logo-px) * 0.125) 0 rgb(31 111 140),
+    calc(var(--logo-px) * 0.250) calc(var(--logo-px) * 0.250) 0 rgb(29 106 134),
+    calc(var(--logo-px) * 0.375) calc(var(--logo-px) * 0.375) 0 rgb(28 101 129),
+    calc(var(--logo-px) * 0.500) calc(var(--logo-px) * 0.500) 0 rgb(26 96 123),
+    calc(var(--logo-px) * 0.625) calc(var(--logo-px) * 0.625) 0 rgb(24 92 118),
+    calc(var(--logo-px) * 0.750) calc(var(--logo-px) * 0.750) 0 rgb(22 87 112),
+    calc(var(--logo-px) * 0.875) calc(var(--logo-px) * 0.875) 0 rgb(21 82 106),
+    calc(var(--logo-px) * 1.000) calc(var(--logo-px) * 1.000) 0 rgb(19 77 101),
+    calc(var(--logo-px) * 1.125) calc(var(--logo-px) * 1.125) 0 rgb(17 72 95),
+    calc(var(--logo-px) * 1.250) calc(var(--logo-px) * 1.250) 0 rgb(15 67 90),
+    calc(var(--logo-px) * 1.375) calc(var(--logo-px) * 1.375) 0 rgb(14 62 84),
+    calc(var(--logo-px) * 1.500) calc(var(--logo-px) * 1.500) 0 rgb(12 57 78),
+    calc(var(--logo-px) * 1.625) calc(var(--logo-px) * 1.625) 0 rgb(10 53 73),
+    calc(var(--logo-px) * 1.750) calc(var(--logo-px) * 1.750) 0 rgb(8 48 67),
+    calc(var(--logo-px) * 1.875) calc(var(--logo-px) * 1.875) 0 rgb(7 43 62),
+    calc(var(--logo-px) * 2.000) calc(var(--logo-px) * 2.000) 0 rgb(5 38 56),
+    calc(var(--logo-px) * 2.125) calc(var(--logo-px) * 2.125) 0 rgb(2 22 33);
+}
+
+.hero-logo-face {
+  position: relative;
+  color: transparent;
+  /* Üstten ışık + piksel buz dokusu; 16x16 doku = 16 font pikseli, piksel ızgarasına hizalı */
+  background:
+    linear-gradient(to bottom, rgb(255 255 255 / 0.35), rgb(255 255 255 / 0) 45%, rgb(8 60 85 / 0.28)),
+    url('./assets/ice-texture.png') 0 0.15em / calc(var(--logo-px) * 16) calc(var(--logo-px) * 16) repeat;
+  background-clip: text;
+  -webkit-background-clip: text;
+  image-rendering: pixelated;
+}
+
+/* İnce kaydırma çubuğu */
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.08); border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: rgb(255 255 255 / 0.16); }
+
+/* Kaydırıcı: --fill dolu kısmın yüzdesi, --range-accent/--range-glow vurgu rengi */
+.haku-range {
+  --range-accent: var(--color-cyan-400);
+  --range-glow: rgb(34 211 238);
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    var(--range-accent) 0%,
+    var(--range-accent) var(--fill, 0%),
+    rgb(255 255 255 / 0.08) var(--fill, 0%)
+  );
+  outline: none;
+  cursor: pointer;
+}
+
+.haku-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: var(--color-zinc-50);
+  border: 3px solid var(--range-accent);
+  box-shadow:
+    0 0 0 4px rgb(from var(--range-glow) r g b / 0.15),
+    0 0 16px rgb(from var(--range-glow) r g b / 0.5);
+  transition: transform 0.15s ease;
+}
+
+.haku-range:hover::-webkit-slider-thumb,
+.haku-range:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+
+/* Hareket azaltma tercihi açıksa buton içi kar yağışını hiç gösterme */
+@media (prefers-reduced-motion: reduce) {
+  .button-snow {
+    display: none;
+  }
+}
+
+/* Buz mavisi (sky-400) varyant: arka plan efekt kaydırıcıları */
+.haku-range-sky {
+  --range-accent: var(--color-sky-400);
+  --range-glow: rgb(56 189 248);
+}

@@ -1,0 +1,125 @@
+{
+  "meta": {
+    "dateLocale": "en-US"
+  },
+  "app": {
+    "name": "Haku Launcher",
+    "titleBar": "HAKU LAUNCHER",
+    "heroTitle": "HAKU"
+  },
+  "titleBar": {
+    "minimize": "Minimize",
+    "fullscreen": "Full screen",
+    "exitFullscreen": "Exit full screen",
+    "close": "Close"
+  },
+  "nav": {
+    "home": "Home",
+    "versions": "Versions",
+    "settings": "Settings"
+  },
+  "common": {
+    "minecraftVersion": "Minecraft {{version}}",
+    "versionTypes": {
+      "release": "Release",
+      "snapshot": "Snapshot"
+    }
+  },
+  "home": {
+    "tagline": "Fast as ice, clean as snow.",
+    "completed": "Completed",
+    "downloadSize": "{{done}} / {{total}} MB",
+    "cancelDownload": "Cancel download",
+    "versionSelectLabel": "Version",
+    "stages": {
+      "manifest": "Fetching version info",
+      "libraries": "Downloading libraries",
+      "assets": "Downloading assets",
+      "verify": "Verifying files"
+    },
+    "play": {
+      "idle": "PLAY",
+      "downloading": "DOWNLOADING",
+      "ready": "READY"
+    }
+  },
+  "versions": {
+    "title": "Versions",
+    "subtitle": "Choose the Minecraft version you want to play.",
+    "searchPlaceholder": "Search versions…",
+    "empty": "No versions match this filter.",
+    "installed": "Installed",
+    "notInstalled": "Not downloaded",
+    "select": "Select",
+    "selectedPlay": "Selected · Play",
+    "filters": {
+      "all": "All",
+      "release": "Releases",
+      "snapshot": "Snapshots",
+      "installed": "Installed"
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "subtitle": "Changes are saved automatically.",
+    "language": {
+      "title": "Dil / Language",
+      "subtitle": "The interface language changes instantly."
+    },
+    "username": {
+      "title": "Username",
+      "subtitle": "The name shown in game.",
+      "placeholder": "Steve",
+      "valid": "Username is valid.",
+      "errors": {
+        "empty": "Username can't be empty.",
+        "tooShort": "Must be at least 3 characters.",
+        "tooLong": "Can be at most 16 characters.",
+        "invalidChars": "Only letters, numbers and underscores (_) are allowed."
+      }
+    },
+    "ram": {
+      "title": "Memory (RAM)",
+      "subtitle": "Maximum memory allocated to the game.",
+      "unit": "GB",
+      "ariaLabel": "RAM amount (GB)",
+      "hints": {
+        "low": "Enough for vanilla. May fall short for modpacks.",
+        "recommended": "Recommended range for most players.",
+        "modded": "Good for large modpacks and shaders.",
+        "high": "Very high. Make sure your system keeps enough RAM free."
+      }
+    },
+    "background": {
+      "title": "Live Background",
+      "subtitle": "Video played on the home screen (.mp4 / .webm).",
+      "badgeCustom": "Custom",
+      "badgeDefault": "Default",
+      "customDescription": "Copied to the launcher folder.",
+      "defaultDescription": "The video bundled with the launcher.",
+      "choose": "Choose Live Background",
+      "reset": "Reset to Default",
+      "desktopOnly": "Choosing a video is only available in the desktop app.",
+      "effects": {
+        "title": "Appearance",
+        "blur": "Background Blur",
+        "blurValue": "{{value}}px",
+        "dim": "Background Dim",
+        "dimValue": "{{value}}%",
+        "reset": "Reset to Default"
+      },
+      "dialog": {
+        "title": "Choose Live Background",
+        "button": "Choose",
+        "filter": "Video (MP4, WebM)"
+      },
+      "errors": {
+        "unsupportedType": "Only .mp4 or .webm files are supported.",
+        "notAFile": "The selected item is not a file.",
+        "tooLarge": "The video can't be larger than 1 GB.",
+        "unauthorized": "Unauthorized request.",
+        "unknown": "Something went wrong while processing the background."
+      }
+    }
+  }
+}
