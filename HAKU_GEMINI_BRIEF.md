@@ -133,3 +133,10 @@ Arayüzde okuma/yazma: `SettingsView` içinde `gameSettings.settings.<alan>` ve 
 - PLAY: `HomeView.jsx` `PlayButton` (veya `App.jsx` `onPlay`). Sidebar: `Sidebar.jsx` sekme `onClick`. Sürüm seçimi: `VersionSelect.jsx`, `VersionsView.jsx` (`onVersionChange`). Profil seçimi: `ProfilesView.jsx` (`onSelect`).
 - Toggle'lar: tek nokta `ui.jsx` → `ToggleRow` (`onChange(!checked)`).
 - Başarı/hata: §6'daki liste; hata için `GameAlert`/`CrashCard` görünür olduğunda.
+
+## Repo ve güncelleme (2026-12-10)
+- Kod herkese açık repoda: https://github.com/zv7f2p98xb-lang/haku-launcher (branch `main`).
+- Otomatik güncelleme: `electron/updater.js` (electron-updater, GitHub Releases). Renderer: `window.haku.updates`
+  `{ status, check, install, onStatus }`, `src/hooks/useUpdates.js`, Ayarlar → **Updates** kartı, `UpdateToast`.
+- Yeni sürüm yayınlama: değişiklikler commit edilir, sonra `npm run release -- patch "notlar"`.
+- Promptlarda güncelleme için yeni sunucu/servis önerme; mevcut sistem GitHub Releases'tir.

@@ -56,7 +56,9 @@ async function check() {
   checking = true;
   try {
     setStatus({ state: 'checking' });
-    await getUpdater().checkForUpdates();
+    const result = await getUpdater().checkForUpdates();
+    // İndirme hatası zaten 'error' olayıyla bildirilir; söz yakalanmadan kalmasın
+    result?.downloadPromise?.catch(() => {});
   } catch (err) {
     setStatus({ state: 'error', error: classify(err) });
   } finally {

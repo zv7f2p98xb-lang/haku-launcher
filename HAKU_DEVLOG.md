@@ -33,12 +33,14 @@
   `getSettingsForUi()` kayıt sınırı aşıyorsa düzeltip `ramAdjusted {fromMb,toMb}` döner. `game:getSettings`
   artık `{ settings, gameDir, memory: { totalMb, maxMb }, ramAdjusted }`. Bu PC: 15,7 GB → en fazla 12 GB;
   kullanıcının 16 GB ayarı 12 GB'a düştü.
-- **Devam ediyor: herkese açık GitHub reposu + otomatik güncelleme.** Kullanıcı repoyu public istedi; Minecraft
-  fontu ve src/assets görselleri kalsın dedi (kendi kararı, 2026-12-10). GitHub CLI winget ile kuruldu; `gh auth login`
-  kullanıcının onayını bekliyor. Yazıldı: `electron/updater.js` (electron-updater, public repo, token yok), preload
-  `window.haku.updates`, `useUpdates`, `UpdatesCard` (Ayarlar → Updates), `UpdateToast`, `scripts/release.mjs`
-  (`npm run release -- patch "notlar"`). Sürüm 1.1.0. Kalan: `updater.js` `__OWNER__` → GitHub kullanıcı adı,
-  `haku-launcher` (public) repo, ilk commit + push, v1.1.0 Release, paketli uygulamada güncelleme testi.
+- **Yapıldı: herkese açık GitHub reposu + otomatik güncelleme.** Repo: https://github.com/zv7f2p98xb-lang/haku-launcher
+  (public; kullanıcı Minecraft fontu ve görseller kalsın dedi). GitHub CLI kurulu (`C:\Program Files\GitHub CLI\gh.exe`),
+  hesap `zv7f2p98xb-lang`. Commit e-postası repo içinde GitHub noreply adresi (iCloud adresi geçmişten silindi).
+  `electron/updater.js` (electron-updater, token yok; açılıştan 8 sn sonra + 6 saatte bir kontrol, otomatik indirir,
+  kapanınca kurar), `window.haku.updates`, `useUpdates`, Ayarlar → Updates kartı, `UpdateToast`.
+  **Yeni sürüm:** commit et → `npm run release -- patch "notlar"` (sürüm artırır, derler, commit+push, gh release).
+  v1.1.0 yayınlandı; 1.0.9 test kopyası 1.1.0'ı bulup indirdi (doğrulandı). Kurulu 1.0.0'da güncelleyici yok →
+  1.1.0 bir kez elle kurulmalı. Not: `--dir` derlemesinde `app-update.yml` oluşmaz, test için kopyalanmalı.
 - **Bekleyen karar:** Commit yapılmadı (son commit `2ddeb12`). Kurulum dosyası (`release/`) eski.
 - **Dikkat:** Kurulu Haku Launcher (`%LOCALAPPDATA%\Programs\Haku Launcher`) açıkken tek-örnek
   kilidi yüzünden `npm run dev` Electron'u hemen kapanır. Arayüz testi için yalnızca `vite` +
@@ -149,3 +151,4 @@
 - 2026-12-10: Gemini için proje özeti `HAKU_GEMINI_BRIEF.md` yazıldı (prompt hazırlayan Gemini bunu okumalı; büyük değişiklikten sonra güncelle).
 - 2026-12-10: UI ses efekti sistemi (src/audio/sfx.js + ayarlar + bağlantılar).
 - 2026-12-10: RAM kaydırıcısı üst sınırı sistem belleğine göre (bu PC'de 12 GB).
+- 2026-12-10: Public repo + otomatik güncelleme, v1.1.0 yayınlandı.
