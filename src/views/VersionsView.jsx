@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, CloudOff, Download, HardDrive, Loader2, RefreshCw, Search } from 'lucide-react';
+import { Check, CloudOff, Download, HardDrive, Loader2, Plus, RefreshCw, Search } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext.jsx';
+import { playNav } from '../audio/sfx.js';
+import { formatPlaytime } from '../hooks/usePlaytime.js';
 import VersionTypeBadge from '../components/VersionTypeBadge.jsx';
 
 // Liste 900+ sürüm içerebiliyor; cam efektli satırları parça parça göster
 const PAGE_SIZE = 120;
 const OLD_TYPES = new Set(['old_alpha', 'old_beta']);
 
-export default function VersionsView({ version, onVersionChange, onPlay, versions, filters, busy }) {
+export default function VersionsView({ version, onVersionChange, onPlay, versions, filters, busy, onCreateProfile, playtime }) {
   const { t } = useLanguage();
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
@@ -74,6 +76,16 @@ export default function VersionsView({ version, onVersionChange, onPlay, version
             className="glass flex size-10 items-center justify-center rounded-xl text-zinc-400 transition-colors hover:border-cyan-400/40 hover:text-cyan-200 disabled:opacity-50"
           >
             <RefreshCw className={`size-4 ${versions.loading ? 'animate-spin' : ''}`} />
+          </button>
+          {/* Fabric / Forge vb. ile oynamak için seçili sürümden profil oluştur */}
+          <button
+            type="button"
+            onClick={onCreateProfile}
+            disabled={versions.versions.length === 0}
+            className="flex h-10 items-center gap-2 rounded-xl bg-cyan-400 px-4 text-xs font-bold text-zinc-950 transition-colors hover:bg-cyan-300 disabled:opacity-50"
+          >
+            <Plus className="size-3.5" strokeWidth={3} />
+            {t('versions.createProfile')}
           </button>
         </div>
       </header>
@@ -145,6 +157,9 @@ export default function VersionsView({ version, onVersionChange, onPlay, version
                   {v.releaseTime && dateFormat.format(new Date(v.releaseTime))}
                   {v.releaseTime && ' · '}
                   {v.installed ? t('versions.installed') : t('versions.notInstalled')}
+                  {formatPlaytime(t, playtime?.versions[v.id]?.ms) && (
+                    <span className="text-cyan-300/70"> · {t('playtime.played', { time: formatPlaytime(t, playtime.versions[v.id].ms) })}</span>
+                  )}
                 </p>
               </div>
 
@@ -161,7 +176,10 @@ export default function VersionsView({ version, onVersionChange, onPlay, version
               ) : (
                 <button
                   type="button"
-                  onClick={() => onVersionChange(v.id)}
+                  onClick={() => {
+                    playNav();
+                    onVersionChange(v.id);
+                  }}
                   disabled={busy}
                   className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-zinc-300 transition-colors hover:border-cyan-400/40 hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-50"
                 >

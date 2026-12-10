@@ -14,6 +14,8 @@ export const GAME_DEFAULTS = {
   launcherBehavior: 'minimize',
   showConsole: false,
   lowPowerMode: false,
+  uiSounds: true,
+  uiSoundVolume: 50,
 };
 
 const MIGRATED_KEY = 'haku.gameSettingsMigrated';
@@ -36,6 +38,10 @@ function readLegacy(key) {
 export default function useGameSettings() {
   const [settings, setSettings] = useState(GAME_DEFAULTS);
   const [gameDir, setGameDir] = useState('');
+  // { totalMb, maxMb }: bu bilgisayarın belleği ve oyuna verilebilecek üst sınır (tarayıcıda null)
+  const [memory, setMemory] = useState(null);
+  // Kayıtlı RAM sınırı aştığı için düşürüldüyse { fromMb, toMb }
+  const [ramAdjusted, setRamAdjusted] = useState(null);
   const [loaded, setLoaded] = useState(() => !api());
   const pending = useRef({});
   const timer = useRef(null);
@@ -62,6 +68,8 @@ export default function useGameSettings() {
       if (!alive) return;
       if (res?.settings) setSettings(res.settings);
       setGameDir(res?.gameDir ?? '');
+      setMemory(res?.memory ?? null);
+      setRamAdjusted(res?.ramAdjusted ?? null);
       setLoaded(true);
     })();
 
@@ -91,6 +99,7 @@ export default function useGameSettings() {
   const update = useCallback(
     (patch) => {
       setSettings((s) => ({ ...s, ...patch, resolution: { ...s.resolution, ...patch.resolution } }));
+      if ('ramMb' in patch) setRamAdjusted(null);
       const next = { ...pending.current, ...patch };
       if (patch.resolution) next.resolution = { ...pending.current.resolution, ...patch.resolution };
       pending.current = next;
@@ -105,5 +114,5 @@ export default function useGameSettings() {
     if (next) setSettings(next);
   }, []);
 
-  return { settings, gameDir, loaded, update, replace, flush };
+  return { settings, gameDir, memory, ramAdjusted, loaded, update, replace, flush };
 }

@@ -1,0 +1,151 @@
+# Haku Launcher – Geliştirme Günlüğü (devam notu)
+
+> Bu dosya, bir Claude oturumunun limiti dolduğunda başka bir oturumun kaldığı yerden devam
+> edebilmesi için tutulur. Her önemli adımdan sonra güncellenir. **En üstteki "Şu an" bölümü
+> her zaman günceldir.**
+
+---
+
+## Şu an (son güncelleme: 2026-12-10)
+
+- **Devam eden iş:** yok.
+- **Son yapılan (commit edilmedi):** 3 arayüz/hata analizi düzeltmesi:
+  1. `crash.js`'e `legacyJava` kuralı (action `java8`): `AppClassLoader … URLClassLoader` veya
+     `launchwrapper.Launch` + `ClassCastException`. `CrashCard` → "Open Java Settings" (Ayarlar'ın
+     Java bölümüne kaydırır) + "Get Java 8". `resolveJava` hâlâ değişmedi (otomatik Java 8 seçimi yok).
+  2. Ayarlar: `max-w-5xl mx-auto` 2 sütun, sağda `sticky` "On this page" menüsü (scroll-spy,
+     `lg` altında gizli). `App.openSettings(section)` → `SettingsView focus={section,nonce}`;
+     `data-section` kimlikleri: accounts, ram, java, game, versionList, launcher, repair, background.
+  3. Sidebar `z-50`, opak tooltip (`bg-[#0d131c]`, `border-sky-400/20`).
+- **Düzeltildi (commit edilmedi):** Java bulunamayınca OYNA / Quick Join tıklaması tüm arayüzü
+  çökertiyordu (siyah ekran). `launchGame`/`launchProfile` `java` ayrıntısını düşürüyordu
+  (`{ java, error, ...rest }`); artık `{ error, java }` dönüyor, `GameAlert` de eksik veriye dayanıklı.
+  Bu bilgisayarda hâlâ Java yok → 1.20.4 için "Java 17 or newer is required" kartı çıkar.
+- **Eklendi (commit edilmedi): UI ses efektleri.** `src/audio/sfx.js` (Web Audio, dosyasız):
+  `configureSfx`, `playLaunch/Nav/Toggle/Success/Error`. Ayar: `game.uiSounds` (true),
+  `game.uiSoundVolume` (0–100, 50) → Launcher kartında "Sound Effects". Bağlantılar: `App.jsx`
+  (play/playProfile → launch; launchError/crash/repairResult → error/success; downloading→launching
+  → success), `ui.jsx ToggleRow`, `Sidebar`, `VersionSelect`, `VersionsView`, `ProfilesView`,
+  `ModStore`, `WorldList`. CDP ile ölçüldü: kapalıyken / ses 0'da hiç osilatör yok, ayar yeniden
+  başlatmada korunuyor.
+- **Eklendi (commit edilmedi): RAM üst sınırı bilgisayara göre.** `game-settings.js` → `systemMemory()`
+  (toplam RAM − 2/3/4 GB pay, tam GB, en az 2). `sanitize` RAM'i bu sınıra kırpar (başlatmada da geçerli);
+  `getSettingsForUi()` kayıt sınırı aşıyorsa düzeltip `ramAdjusted {fromMb,toMb}` döner. `game:getSettings`
+  artık `{ settings, gameDir, memory: { totalMb, maxMb }, ramAdjusted }`. Bu PC: 15,7 GB → en fazla 12 GB;
+  kullanıcının 16 GB ayarı 12 GB'a düştü.
+- **Devam ediyor: herkese açık GitHub reposu + otomatik güncelleme.** Kullanıcı repoyu public istedi; Minecraft
+  fontu ve src/assets görselleri kalsın dedi (kendi kararı, 2026-12-10). GitHub CLI winget ile kuruldu; `gh auth login`
+  kullanıcının onayını bekliyor. Yazıldı: `electron/updater.js` (electron-updater, public repo, token yok), preload
+  `window.haku.updates`, `useUpdates`, `UpdatesCard` (Ayarlar → Updates), `UpdateToast`, `scripts/release.mjs`
+  (`npm run release -- patch "notlar"`). Sürüm 1.1.0. Kalan: `updater.js` `__OWNER__` → GitHub kullanıcı adı,
+  `haku-launcher` (public) repo, ilk commit + push, v1.1.0 Release, paketli uygulamada güncelleme testi.
+- **Bekleyen karar:** Commit yapılmadı (son commit `2ddeb12`). Kurulum dosyası (`release/`) eski.
+- **Dikkat:** Kurulu Haku Launcher (`%LOCALAPPDATA%\Programs\Haku Launcher`) açıkken tek-örnek
+  kilidi yüzünden `npm run dev` Electron'u hemen kapanır. Arayüz testi için yalnızca `vite` +
+  tarayıcı kullanılabilir.
+
+## Kullanıcıyla çalışma kuralları
+
+- Kullanıcıyla **Türkçe** konuş. Uygulamanın arayüz dili **yalnızca İngilizce**.
+- Tüm arayüz metinleri `src/locales/en.json`'da. Yer tutucular `{{isim}}` biçiminde.
+  Çoğul desteği yok; metni sayıdan bağımsız yaz (ör. `"Worlds: {{count}}"`).
+- **Commit'ten önce sor.** Push yok.
+- Kullanıcı genelde iki aşamalı ister: önce `main.js`/`preload.js` motoru, onaylarsa React arayüzü.
+- Korunacaklar: canlı video arka plan (`haku-media://background`, Range/206), buzlu durum
+  butonları (PLAY/DOWNLOADING/LAUNCHING/PLAYING/PREPARING/REPAIRING), hover kar animasyonu,
+  Ayarlar sayfası, `haku-settings.json` yapısı, oyun konsolu, renkler (#090C10 / #11161F / cyan).
+- Uzaktan hata ayıklama portunu (9222 / 9229) **açık bırakma**; testten sonra uygulamayı
+  `npm.cmd run dev` ile normal başlat.
+- Kullanıcının videosunu izinsiz paketleme/yayınlama.
+- Kullanıcının gerçek verisine test verisi eklersen testten sonra mutlaka sil.
+
+## Ortam
+
+- Windows 11, PowerShell 5.1 (`npm.cmd`, `npx.cmd` kullan). Bash (Git Bash) ve Python (PIL) var.
+- **Bu bilgisayarda Java yok** (en azından eskiden yoktu) → gerçek oyun açılışı test edilemiyor;
+  testlerde sahte Java + sahte süreç kullanılıyor.
+- Geliştirme: `npm.cmd run dev` (Vite 5173 + Electron). Derleme: `npm.cmd run build`.
+  Kurulum: `npm.cmd run dist` (NSIS, imzasız → SmartScreen uyarır).
+- Kullanıcı verisi: `%APPDATA%\Haku Launcher\haku-settings.json`;
+  oyun klasörü: `%APPDATA%\.haku-launcher`.
+
+## Mimari
+
+- **Electron 33**, ana süreç CommonJS (`electron/`), renderer React + Vite + Tailwind (`src/`).
+- Preload sandbox'lı, `contextBridge` ile `window.haku` API'si. Her IPC handler
+  `trustedWindow` korumasıyla (`guard`) sarılı; hatalar `{ error: code, detail }` döner,
+  `GameError` (`electron/game/versions.js`) kod taşır.
+- Ayarlar: `electron/settings-store.js` → `haku-settings.json` (anahtarlar: `game`, `profiles`,
+  `accounts`, `servers`, `offlineSkin`, `playtime`, …).
+- Üretim CSP'si `vite.config.mjs` içinde (img-src: `self data: haku-media: https://cdn.modrinth.com`).
+
+### Ana süreç modülleri (`electron/game/`)
+| Dosya | Görev |
+|---|---|
+| `launcher.js` | MCLC ile indirme/başlatma, durum, loglar, `launchGame(versionId, {serverId})`, `launchProfile(id, {serverId})`, çökme analizi + oynama süresi kancası, `getGameState()`, `getLastCrash()` |
+| `versions.js` | Sürüm listesi, `GameError`, `requiredJavaMajor` |
+| `java.js` | Java bulma/seçme (`resolveJava`) |
+| `game-settings.js` | Oyun ayarları, `gameRoot()` |
+| `http.js` | İzinli alan adlarıyla indirme, hash doğrulama, `safeJoin` |
+| `profiles.js` | Profiller (`profiles/<id>` klasörleri) |
+| `loaders.js` | Fabric / Quilt / Forge / NeoForge sürümleri ve kurulum |
+| `modrinth.js` | Modrinth v2 mağaza, kurulum/kaldırma, bağımlılıklar, FPS paketi |
+| `mrpack.js` | `.mrpack` içe aktarma (zip-slip korumalı) |
+| `content-ipc.js` | Profil / loader / mağaza / modpaketi IPC |
+| `accounts.js` | Microsoft girişi (msmc 5.0.5), token'lar `safeStorage` ile `userData/haku-accounts.dat`'ta |
+| `skins.js` | Mojang skin/pelerin API, offline skin, Steve/Alex oyun jar'ından |
+| `servers.js` | Favori sunucular + Server List Ping |
+| `account-ipc.js` | Hesap / skin / sunucu IPC |
+| `instances.js` | Oyun klasörü kapsamları: `root`, `profile-<id>`, `version-<id>` |
+| `crash.js` | Kural tabanlı çökme analizi (OOM, Java, mod bağımlılığı, mixin, sürücü…) |
+| `playtime.js` | Oynama süresi (dakikada bir kaydeder) |
+| `screenshots.js` | Galeri; `haku-media://screenshot/<kapsam>/<dosya>[?thumb=1]` |
+| `worlds.js` | `saves` listesi (level.dat NBT okuma), archiver 7 ile zip yedek → `<oyun>/backups/` |
+| `qol-ipc.js` | Çökme / galeri / süre / dünya IPC |
+
+`electron/media-protocol.js`: `haku-media://background/...` (video, Range) ve
+`haku-media://screenshot/...` (screenshots.js'e yönlendirir).
+
+### Renderer (`src/`)
+- `App.jsx`: sekmeler `home`, `versions`, `profiles`, `library`, `settings`; diyaloglar; sürükle-bırak.
+- Görünümler: `views/HomeView.jsx`, `VersionsView.jsx`, `ProfilesView.jsx`, `LibraryView.jsx`, `SettingsView.jsx`.
+- Önemli bileşenler: `GameAlert.jsx` → `CrashCard.jsx`, `QuickJoin.jsx`, `AccountsCard.jsx`,
+  `SkinViewer.jsx` (skinview3d, lazy yüklenir), `ScreenshotGallery.jsx`, `WorldList.jsx`,
+  `ModStore.jsx`, `CreateProfileDialog.jsx`, `ImportModpackDialog.jsx`, `ui.jsx` (ortak stiller, Modal).
+- Hook'lar: `useGame`, `useProfiles`, `useAccounts`, `useServers`, `usePlaytime` (+ `formatPlaytime`).
+
+## Tamamlanan özellikler (hepsi commit edilmemiş)
+1. Buzlu durum butonu görselleri (preparing/downloading/launching/playing/repairing).
+2. Masaüstü paketleme (electron-builder, NSIS).
+3. Mod yükleyiciler + Modrinth mağazası + FPS paketi + `.mrpack` içe aktarma + Profiller sekmesi.
+4. Microsoft hesabı + offline hesap geçişi, 3D skin görüntüleyici, skin yükleme, pelerin seçimi.
+5. Quick Join: ana sayfa sağ üst sunucu paneli, ping, doğrudan bağlanma (`--quickPlayMultiplayer` / `--server --port`).
+6. QoL: çökme çözüm kartı, Kütüphane sekmesi (galeri + lightbox, dünyalar + zip yedek), oynama süresi.
+
+## Test yöntemi
+- Başsız motor testleri: geçici `appData` ile Electron script'leri (sahte Java, sahte süreç,
+  `Handler.prototype.getAssets` atlanır). Script'ler oturuma özel scratchpad'deydi
+  (`...\Temp\claude\s\293194151885\scratchpad\engine-test\`), silinmiş olabilir.
+- Arayüz testleri: uygulamayı `--remote-debugging-port=9222` (gerekirse `--inspect=9229`) ile
+  açıp CDP üzerinden tıklama + ekran görüntüsü. Bitince portsuz `npm.cmd run dev`.
+- Gerçek oyun açılışı (özellikle Forge/NeoForge ilk açılış) hiç test edilmedi.
+
+## Bilinen sorunlar / açık işler
+- **1.12.2 yanlış Java:** Çökme kartı artık doğru teşhis ediyor (`legacyJava`), ama otomatik Java 8 seçimi yok. Log'da `net.minecraft.launchwrapper.Launch` →
+  `ClassCastException: AppClassLoader cannot be cast to URLClassLoader`. LaunchWrapper Java 9+ ile
+  çalışmaz; `resolveJava` yalnızca "en az Java 8" arıyor, üst sınır yok. Düzeltme fikri: gereken
+  sürüm 8 ise Java 8'i zorunlu kıl + `crash.js`'e bu hata için `wrongJava` kuralı ekle.
+  Kullanıcı istemedikçe yapma.
+- Çökmede oyun konsolu kendiliğinden açılıp çökme kartını örtüyor (eski davranış).
+- CurseForge modpaketleri desteklenmiyor.
+- Varsayılan arka plan videosu pakete dahil değil.
+- Kurulum dosyası imzasız.
+
+## Değişiklik geçmişi
+- 2026-12-10: Günlük oluşturuldu. QoL araçları arayüzü tamamlandı ve uygulamada test edildi.
+  Kullanıcı 1.12.2 Java sorununu bıraktırdı.
+- 2026-12-10: legacyJava çökme kuralı, Ayarlar 2 sütun + hızlı geçiş menüsü, Sidebar tooltip katmanı.
+- 2026-12-10: Java yokken OYNA/Quick Join'de arayüz çökmesi (GameAlert) düzeltildi.
+- 2026-12-10: Gemini için proje özeti `HAKU_GEMINI_BRIEF.md` yazıldı (prompt hazırlayan Gemini bunu okumalı; büyük değişiklikten sonra güncelle).
+- 2026-12-10: UI ses efekti sistemi (src/audio/sfx.js + ayarlar + bağlantılar).
+- 2026-12-10: RAM kaydırıcısı üst sınırı sistem belleğine göre (bu PC'de 12 GB).

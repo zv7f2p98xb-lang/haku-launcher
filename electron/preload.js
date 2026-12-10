@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 /**
  * Main → renderer olaylarına abone olmak için yardımcı.
@@ -57,7 +57,10 @@ contextBridge.exposeInMainWorld('haku', {
     openGameFolder: () => ipcRenderer.invoke('game:openGameFolder'),
 
     /** İndirir ve başlatır. Oyun açılınca → { ok: true }; Java sorunu → { error: 'java', java } */
-    launch: (versionId) => ipcRenderer.invoke('game:launch', versionId),
+    // options.serverId: Hızlı Sunucu Girişi (favori sunucuya doğrudan bağlan)
+    launch: (versionId, options) => ipcRenderer.invoke('game:launch', versionId, options),
+    /** Profili (vanilla/Fabric/Quilt/Forge/NeoForge) kendi klasöründe başlatır */
+    launchProfile: (profileId, options) => ipcRenderer.invoke('game:launchProfile', profileId, options),
     /** Dosyaları SHA-1 ile doğrular, bozukları yeniden indirir → { ok, checked, fixed } */
     repair: (versionId) => ipcRenderer.invoke('game:repair', versionId),
 
@@ -75,5 +78,96 @@ contextBridge.exposeInMainWorld('haku', {
     onLog: subscribe('game:log'),
     /** cb({ versionId, code, crashed }) */
     onExit: subscribe('game:exit'),
+    /** Oyun çökünce gelen analiz: { reason, action, details, crashReport, logTail, … } */
+    onCrashAnalysis: subscribe('game:crashAnalysis'),
+  },
+  profiles: {
+    list: () => ipcRenderer.invoke('profiles:list'),
+    /** { name?, mcVersion, loader: vanilla|fabric|quilt|forge|neoforge, loaderVersion?, fpsBoost? } */
+    create: (input) => ipcRenderer.invoke('profiles:create', input),
+    rename: (id, name) => ipcRenderer.invoke('profiles:rename', id, name),
+    /** deleteFiles: oyun klasörü Geri Dönüşüm Kutusu'na taşınır */
+    remove: (id, opts) => ipcRenderer.invoke('profiles:delete', id, { deleteFiles: Boolean(opts?.deleteFiles) }),
+    openFolder: (id) => ipcRenderer.invoke('profiles:openFolder', id),
+    loaderVersions: (loader, mcVersion) => ipcRenderer.invoke('loaders:versions', loader, mcVersion),
+    /** Dosya seçici açar ve paketi okur (henüz kurmaz): { path, info } */
+    chooseModpack: (labels) => ipcRenderer.invoke('modpack:choose', labels),
+    /** Sürükle-bırak: File nesnesinin diskteki yolu */
+    pathForFile: (file) => webUtils.getPathForFile(file),
+    inspectModpack: (filePath) => ipcRenderer.invoke('modpack:inspect', filePath),
+    importModpack: (filePath) => ipcRenderer.invoke('modpack:import', filePath),
+    /** { profileId, kind: loader|files|overrides|mod, projectId?, title?, current, total } */
+    onProgress: subscribe('content:progress'),
+  },
+  modrinth: {
+    /** params: { query?, type?: mod|shader|resourcepack, categories?, sort?, offset?, limit? } */
+    search: (profileId, params) => ipcRenderer.invoke('modrinth:search', profileId, params),
+    categories: () => ipcRenderer.invoke('modrinth:categories'),
+    installed: (profileId) => ipcRenderer.invoke('modrinth:installed', profileId),
+    install: (profileId, projectId) => ipcRenderer.invoke('modrinth:install', profileId, projectId),
+    uninstall: (profileId, projectId) => ipcRenderer.invoke('modrinth:uninstall', profileId, projectId),
+    /** Sodium + Lithium + FerriteCore */
+    fpsBoost: (profileId) => ipcRenderer.invoke('modrinth:fpsBoost', profileId),
+  },
+  // Microsoft (orijinal) hesaplar; offline hesap 'offline' kimliğiyle temsil edilir
+  accounts: {
+    list: () => ipcRenderer.invoke('accounts:list'),
+    login: () => ipcRenderer.invoke('accounts:login'),
+    setActive: (id) => ipcRenderer.invoke('accounts:setActive', id),
+    remove: (uuid) => ipcRenderer.invoke('accounts:remove', uuid),
+    validate: (uuid) => ipcRenderer.invoke('accounts:validate', uuid),
+  },
+  skins: {
+    get: (accountId) => ipcRenderer.invoke('skins:get', accountId),
+    choose: (labels) => ipcRenderer.invoke('skins:choose', labels),
+    load: (filePath) => ipcRenderer.invoke('skins:load', filePath),
+    upload: (uuid, fileId, variant) => ipcRenderer.invoke('skins:upload', uuid, fileId, variant),
+    reset: (uuid) => ipcRenderer.invoke('skins:reset', uuid),
+    setCape: (uuid, capeId) => ipcRenderer.invoke('skins:setCape', uuid, capeId),
+    setOffline: (fileId, variant) => ipcRenderer.invoke('skins:setOffline', fileId, variant),
+  },
+  servers: {
+    list: () => ipcRenderer.invoke('servers:list'),
+    add: (entry) => ipcRenderer.invoke('servers:add', entry),
+    update: (id, patch) => ipcRenderer.invoke('servers:update', id, patch),
+    remove: (id) => ipcRenderer.invoke('servers:remove', id),
+    ping: (address) => ipcRenderer.invoke('servers:ping', address),
+  },
+  /** Oyun klasörleri: 'root' | 'profile-<id>' | 'version-<id>' */
+  instances: {
+    list: () => ipcRenderer.invoke('instances:list'),
+  },
+  crash: {
+    last: () => ipcRenderer.invoke('crash:last'),
+    /** what: 'log' | 'report' → panoya kopyalar */
+    copy: (what) => ipcRenderer.invoke('crash:copy', what),
+    openReport: () => ipcRenderer.invoke('crash:openReport'),
+  },
+  playtime: {
+    /** { profiles: { id: { ms, sessions, lastPlayed } }, versions: {…}, totalMs } */
+    get: () => ipcRenderer.invoke('playtime:get'),
+    onUpdate: subscribe('playtime:update'),
+  },
+  screenshots: {
+    list: (scope) => ipcRenderer.invoke('screenshots:list', scope),
+    copy: (scope, name) => ipcRenderer.invoke('screenshots:copy', scope, name),
+    reveal: (scope, name) => ipcRenderer.invoke('screenshots:reveal', scope, name),
+    remove: (scope, name) => ipcRenderer.invoke('screenshots:delete', scope, name),
+    openFolder: (scope) => ipcRenderer.invoke('screenshots:openFolder', scope),
+  },
+  worlds: {
+    list: (scope) => ipcRenderer.invoke('worlds:list', scope),
+    backup: (scope, folder) => ipcRenderer.invoke('worlds:backup', scope, folder),
+    openBackups: (scope) => ipcRenderer.invoke('worlds:openBackups', scope),
+    openFolder: (scope, folder) => ipcRenderer.invoke('worlds:openFolder', scope, folder),
+    /** { scope, folder, processed, total, done? } */
+    onProgress: subscribe('worlds:progress'),
+  },
+  /** Otomatik güncelleme: { state, version, newVersion?, percent?, error? } */
+  updates: {
+    status: () => ipcRenderer.invoke('updates:status'),
+    check: () => ipcRenderer.invoke('updates:check'),
+    install: () => ipcRenderer.invoke('updates:install'),
+    onStatus: subscribe('updates:status'),
   },
 });

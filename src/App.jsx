@@ -6,6 +6,14 @@ import GameConsole from './components/GameConsole.jsx';
 import HomeView from './views/HomeView.jsx';
 import VersionsView from './views/VersionsView.jsx';
 import SettingsView from './views/SettingsView.jsx';
+import UpdateToast from './components/UpdateToast.jsx';
+import { useUpdates } from './hooks/useUpdates.js';
+import { configureSfx, playError, playLaunch, playSuccess } from './audio/sfx.js';
+import ProfilesView from './views/ProfilesView.jsx';
+import LibraryView from './views/LibraryView.jsx';
+import CreateProfileDialog from './components/CreateProfileDialog.jsx';
+import ImportModpackDialog from './components/ImportModpackDialog.jsx';
+import DropOverlay from './components/DropOverlay.jsx';
 import usePersistentState from './hooks/usePersistentState.js';
 import useLiveBackground from './hooks/useLiveBackground.js';
 import useWindowActivity from './hooks/useWindowActivity.js';
@@ -13,16 +21,39 @@ import useBackgroundEffects from './hooks/useBackgroundEffects.js';
 import useGameSettings from './hooks/useGameSettings.js';
 import useGame from './hooks/useGame.js';
 import useVersions from './hooks/useVersions.js';
+import useProfiles from './hooks/useProfiles.js';
+import useAccounts from './hooks/useAccounts.js';
+import useServers from './hooks/useServers.js';
+import usePlaytime from './hooks/usePlaytime.js';
+import { useLanguage } from './i18n/LanguageContext.jsx';
 
 export default function App() {
   const [tab, setTab] = useState('home');
+  // Ayarlar'ın belirli bir bölümüne gitme isteği (ör. çökme kartından Java); nonce aynı bölüme tekrar gitmeyi sağlar
+  const [settingsFocus, setSettingsFocus] = useState(null);
+  const openSettings = (section) => {
+    setTab('settings');
+    if (typeof section === 'string') setSettingsFocus({ section, nonce: Date.now() });
+  };
   const [version, setVersion] = usePersistentState('haku.version', '');
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [crash, setCrash] = useState(null);
+  // Ana sayfada başlatılacak profil ('' ise sürüm seçicideki vanilla sürüm)
+  const [profileId, setProfileId] = usePersistentState('haku.profile', '');
+  // Profiller sekmesinde ayrıntısı açık olan profil
+  const [viewedProfile, setViewedProfile] = useState(null);
+  const [dialog, setDialog] = useState(null); // { type: 'create' } | { type: 'import', pack }
+  const [dragging, setDragging] = useState(false);
+  const { t } = useLanguage();
+  const profiles = useProfiles();
+  const accounts = useAccounts();
+  const servers = useServers();
+  const playtime = usePlaytime();
 
   const gameSettings = useGameSettings();
   const { settings } = gameSettings;
   const game = useGame();
+  const updates = useUpdates();
   const versions = useVersions({
     showSnapshots: settings.showSnapshots,
     showOldVersions: settings.showOldVersions,
@@ -49,7 +80,27 @@ export default function App() {
     prevPhase.current = game.phase;
     if (prev === 'idle' && settings.showConsole) setConsoleOpen(true);
     if (prev !== 'running' && (game.phase === 'running' || game.phase === 'idle')) reloadVersions(false);
+    // İndirme bitti, oyun açılıyor
+    if (prev === 'downloading' && game.phase === 'launching') playSuccess();
   }, [game.phase, settings.showConsole, reloadVersions]);
+
+  // Ses motorunu kayıtlı ayarlarla eşitle
+  useEffect(() => {
+    configureSfx({ enabled: settings.uiSounds, volume: settings.uiSoundVolume });
+  }, [settings.uiSounds, settings.uiSoundVolume]);
+
+  // Hata sesleri: her yeni hata nesnesi için bir kez (yeniden çizimler aynı nesneyi taşır)
+  useEffect(() => {
+    if (game.launchError) playError();
+  }, [game.launchError]);
+  useEffect(() => {
+    if (crash) playError();
+  }, [crash]);
+  useEffect(() => {
+    if (!game.repairResult) return;
+    if (game.repairResult.ok) playSuccess();
+    else playError();
+  }, [game.repairResult]);
 
   // Oyun çöktüyse (çıkış kodu 0 değil) uyarı göster ve konsolu aç
   useEffect(() => {
@@ -62,17 +113,85 @@ export default function App() {
     }
   }, [game.lastExit]);
 
-  const { launch, clearLaunchError } = game;
+  const { launch, launchProfile, clearLaunchError, repair } = game;
   const play = useCallback(
-    (id) => {
+    (id, options) => {
       if (!id) return;
       setCrash(null);
       // Yazılıp henüz kaydedilmemiş ayarlar (ör. kullanıcı adı) başlatmadan önce gitsin
       gameSettings.flush();
-      launch(id);
+      playLaunch();
+      launch(id, options);
     },
     [gameSettings, launch],
   );
+  const playProfile = useCallback(
+    (id, options) => {
+      setCrash(null);
+      gameSettings.flush();
+      playLaunch();
+      launchProfile(id, options);
+    },
+    [gameSettings, launchProfile],
+  );
+
+  // Silinmiş bir profil seçili kaldıysa vanilla sürüme dön
+  const activeProfile = profiles.profiles.find((p) => p.id === profileId) ?? null;
+  useEffect(() => {
+    if (profiles.loaded && profileId && !activeProfile) setProfileId('');
+  }, [profiles.loaded, profileId, activeProfile, setProfileId]);
+
+  const selectVersion = useCallback(
+    (id) => {
+      setVersion(id);
+      setProfileId('');
+    },
+    [setVersion, setProfileId],
+  );
+
+  // --- Modpaketi: dosya seçici ya da pencereye sürükle-bırak ---
+  const openPack = useCallback(async (getPack) => {
+    const pack = await getPack();
+    if (!pack || pack.canceled) return;
+    setTab('profiles');
+    setDialog({ type: 'import', pack });
+  }, []);
+  const chooseModpack = useCallback(
+    () =>
+      openPack(() =>
+        window.haku?.profiles.chooseModpack({ title: t('profiles.import.dialogTitle'), button: t('profiles.import.dialogButton') }),
+      ),
+    [openPack, t],
+  );
+
+  const isPackDrag = (e) => [...(e.dataTransfer?.items ?? [])].some((i) => i.kind === 'file');
+  const onDragOver = (e) => {
+    e.preventDefault();
+    if (isPackDrag(e) && !dialog) setDragging(true);
+  };
+  const onDragLeave = (e) => {
+    if (!e.currentTarget.contains(e.relatedTarget)) setDragging(false);
+  };
+  const onDrop = (e) => {
+    // Electron bırakılan dosyaya gitmesin
+    e.preventDefault();
+    setDragging(false);
+    const file = e.dataTransfer?.files?.[0];
+    if (!file || dialog || !window.haku?.profiles) return;
+    if (!/\.(mrpack|zip)$/i.test(file.name)) {
+      setTab('profiles');
+      setDialog({ type: 'import', pack: { error: 'invalidPack' } });
+      return;
+    }
+    const path = window.haku.profiles.pathForFile(file);
+    openPack(async () => ({ path, ...(await window.haku.profiles.inspectModpack(path)) }));
+  };
+
+  const onProfileReady = (res) => {
+    setDialog(null);
+    setViewedProfile(res.profile.id);
+    setProfileId(res.profile.id);
+  };
 
   const dismissAlert = useCallback(() => {
     setCrash(null);
@@ -85,7 +204,7 @@ export default function App() {
     activity.minimized || activity.hidden || activity.gameRunning || game.running || settings.lowPowerMode;
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col" onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       <TitleBar />
       <div className="flex min-h-0 flex-1">
         <Sidebar
@@ -111,42 +230,107 @@ export default function App() {
             {tab === 'home' && (
               <HomeView
                 version={version}
-                onVersionChange={setVersion}
+                onVersionChange={selectVersion}
+                profiles={profiles.profiles}
+                activeProfile={activeProfile}
+                onProfileChange={setProfileId}
                 versions={versions}
                 game={game}
-                onPlay={() => play(version)}
+                onPlay={() => (activeProfile ? playProfile(activeProfile.id) : play(version))}
+                servers={servers}
+                onJoinServer={(server) =>
+                  activeProfile ? playProfile(activeProfile.id, { serverId: server.id }) : play(version, { serverId: server.id })
+                }
                 crash={crash}
                 onDismissAlert={dismissAlert}
-                onOpenSettings={() => setTab('settings')}
+                onOpenSettings={openSettings}
                 onOpenConsole={() => setConsoleOpen(true)}
+                onOpenProfile={(id) => {
+                  setViewedProfile(id);
+                  setTab('profiles');
+                }}
+                onRepair={(id) => {
+                  dismissAlert();
+                  repair(id);
+                }}
+                playtimeMs={activeProfile ? playtime.profiles[activeProfile.id]?.ms : playtime.versions[version]?.ms}
               />
             )}
             {tab === 'versions' && (
               <VersionsView
                 version={version}
-                onVersionChange={setVersion}
+                onVersionChange={selectVersion}
                 versions={versions}
                 filters={settings}
+                onCreateProfile={() => setDialog({ type: 'create' })}
+                playtime={playtime}
                 busy={game.busy}
                 onPlay={(id) => {
-                  setVersion(id);
+                  selectVersion(id);
                   setTab('home');
                   play(id);
                 }}
               />
             )}
+            {tab === 'profiles' && (
+              <ProfilesView
+                profiles={profiles}
+                selectedId={viewedProfile ?? profileId}
+                onSelect={setViewedProfile}
+                game={game}
+                onPlay={(id) => {
+                  setProfileId(id);
+                  setTab('home');
+                  playProfile(id);
+                }}
+                onCreate={() => setDialog({ type: 'create' })}
+                onImport={chooseModpack}
+                playtime={playtime}
+              />
+            )}
+            {tab === 'library' && (
+              <LibraryView
+                profiles={profiles.profiles}
+                defaultScope={
+                  activeProfile ? `profile-${activeProfile.id}` : settings.isolateVersions && version ? `version-${version}` : 'root'
+                }
+              />
+            )}
             {tab === 'settings' && (
               <SettingsView
                 gameSettings={gameSettings}
+                accounts={accounts}
                 version={version}
                 game={game}
                 background={background}
                 backgroundEffects={backgroundEffects}
+                updates={updates}
+                focus={settingsFocus}
               />
             )}
           </div>
 
           {consoleOpen && <GameConsole phase={game.phase} onClose={() => setConsoleOpen(false)} />}
+          <UpdateToast updates={updates} gameBusy={game.busy || game.phase === 'running'} />
+
+          {dialog?.type === 'create' && (
+            <CreateProfileDialog
+              versions={versions.versions}
+              defaultVersion={version}
+              profiles={profiles}
+              onClose={() => setDialog(null)}
+              onCreated={onProfileReady}
+            />
+          )}
+          {dialog?.type === 'import' && (
+            <ImportModpackDialog
+              pack={dialog.pack}
+              profiles={profiles}
+              onClose={() => setDialog(null)}
+              onImported={onProfileReady}
+            />
+          )}
+          {dragging && <DropOverlay />}
         </main>
       </div>
     </div>

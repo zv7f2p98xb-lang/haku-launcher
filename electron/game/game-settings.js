@@ -1,4 +1,5 @@
 const { app } = require('electron');
+const os = require('node:os');
 const path = require('node:path');
 const store = require('../settings-store');
 
@@ -12,6 +13,18 @@ const STORE_KEY = 'game';
 const RAM_MIN_MB = 1024;
 const RAM_MAX_MB = 32768;
 const LAUNCHER_BEHAVIORS = ['keep', 'minimize', 'hide', 'close'];
+
+/**
+ * Bu bilgisayarda oyuna verilebilecek en fazla RAM. Windows ve launcher'a pay bırakılır
+ * (≤ 8 GB'ta 2 GB, ≤ 16 GB'ta 3 GB, üstünde 4 GB); sonuç tam GB'a yuvarlanır, en az 2 GB.
+ */
+function systemMemory() {
+  const totalMb = Math.floor(os.totalmem() / (1024 * 1024));
+  const totalGb = totalMb / 1024;
+  const reserveGb = totalGb <= 8 ? 2 : totalGb <= 16 ? 3 : 4;
+  const maxGb = Math.max(2, Math.min(RAM_MAX_MB / 1024, Math.floor(totalGb - reserveGb)));
+  return { totalMb, maxMb: maxGb * 1024 };
+}
 
 // Minecraft kullanıcı adı kuralları (SettingsView.jsx ile aynı): 3–16 karakter, harf, rakam ve alt çizgi
 const USERNAME_RE = /^[A-Za-z0-9_]{3,16}$/;
@@ -28,6 +41,8 @@ const DEFAULTS = Object.freeze({
   launcherBehavior: 'minimize',
   showConsole: false,
   lowPowerMode: false,
+  uiSounds: true,
+  uiSoundVolume: 50, // 0–100
 });
 
 const clampInt = (value, min, max, fallback) => {
@@ -46,7 +61,8 @@ function sanitize(raw, base = DEFAULTS) {
 
   return {
     username: typeof src.username === 'string' ? src.username.replace(/\s/g, '').slice(0, 16) : base.username,
-    ramMb: clampInt(src.ramMb, RAM_MIN_MB, RAM_MAX_MB, base.ramMb),
+    // Bilgisayarın ayırabileceğinden fazlası asla kaydedilmez ve oyuna verilmez
+    ramMb: Math.min(clampInt(src.ramMb, RAM_MIN_MB, RAM_MAX_MB, base.ramMb), systemMemory().maxMb),
     // Yalnızca mutlak yol ve java/javaw çalıştırılabilir dosyası kabul edilir
     javaPath: javaPath === '' || (path.isAbsolute(javaPath) && /^javaw?(\.exe)?$/i.test(path.basename(javaPath)))
       ? javaPath
@@ -63,11 +79,31 @@ function sanitize(raw, base = DEFAULTS) {
     launcherBehavior: LAUNCHER_BEHAVIORS.includes(src.launcherBehavior) ? src.launcherBehavior : base.launcherBehavior,
     showConsole: bool(src.showConsole, base.showConsole),
     lowPowerMode: bool(src.lowPowerMode, base.lowPowerMode),
+    uiSounds: bool(src.uiSounds, base.uiSounds),
+    uiSoundVolume: clampInt(src.uiSoundVolume, 0, 100, base.uiSoundVolume),
   };
 }
 
 function getGameSettings() {
   return sanitize(store.get(STORE_KEY), DEFAULTS);
+}
+
+// Kayıtlı RAM bu bilgisayar için fazlaysa düşürüldüğünü oturum boyunca hatırla (arayüz uyarısı için)
+let ramAdjustment = null;
+
+/**
+ * Arayüz için ayarlar + bellek bilgisi. Kayıttaki RAM sınırı aşıyorsa düzeltilmiş değer dosyaya yazılır
+ * ve { fromMb, toMb } döner; kullanıcı RAM'i değiştirene kadar uyarı gösterilebilsin.
+ */
+function getSettingsForUi() {
+  const raw = store.get(STORE_KEY);
+  const settings = sanitize(raw, DEFAULTS);
+  const storedMb = Number(raw?.ramMb);
+  if (Number.isFinite(storedMb) && storedMb > settings.ramMb) {
+    ramAdjustment = { fromMb: storedMb, toMb: settings.ramMb };
+    store.set(STORE_KEY, settings);
+  }
+  return { settings, memory: systemMemory(), ramAdjusted: ramAdjustment };
 }
 
 /** Kısmi güncelleme: yalnızca gönderilen alanlar değişir. */
@@ -80,6 +116,7 @@ function updateGameSettings(partial) {
     resolution: { ...current.resolution, ...(patch.resolution && typeof patch.resolution === 'object' ? patch.resolution : {}) },
   };
   const next = sanitize(merged, current);
+  if ('ramMb' in patch) ramAdjustment = null;
   store.set(STORE_KEY, next);
   return next;
 }
@@ -112,6 +149,8 @@ module.exports = {
   RAM_MIN_MB,
   RAM_MAX_MB,
   getGameSettings,
+  getSettingsForUi,
+  systemMemory,
   updateGameSettings,
   validateUsername,
   parseJvmArgs,

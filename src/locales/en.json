@@ -16,7 +16,9 @@
   "nav": {
     "home": "Home",
     "versions": "Versions",
-    "settings": "Settings"
+    "settings": "Settings",
+    "profiles": "Profiles",
+    "library": "Library"
   },
   "common": {
     "minecraftVersion": "Minecraft {{version}}",
@@ -26,7 +28,9 @@
       "snapshot": "Snapshot",
       "old_beta": "Beta",
       "old_alpha": "Alpha"
-    }
+    },
+    "close": "Close",
+    "cancel": "Cancel"
   },
   "home": {
     "tagline": "Fast as ice, clean as snow.",
@@ -44,16 +48,20 @@
       "assetIndex": "Downloading asset index...",
       "assets": "Downloading assets...",
       "assetsCopy": "Preparing legacy assets...",
-      "launching": "Starting Minecraft..."
+      "launching": "Starting Minecraft...",
+      "loader": "Installing mod loader..."
     },
     "play": {
       "idle": "PLAY",
       "preparing": "PREPARING",
       "downloading": "DOWNLOADING",
       "launching": "LAUNCHING",
-      "running": "RUNNING",
+      "running": "PLAYING",
       "repairing": "REPAIRING"
-    }
+    },
+    "profileSelectLabel": "Profile",
+    "profilesGroup": "Profiles",
+    "versionsGroup": "Vanilla versions"
   },
   "versions": {
     "title": "Versions",
@@ -82,7 +90,8 @@
     "errors": {
       "desktopOnly": "The version list is only available in the desktop app.",
       "unknown": "Couldn't load the version list."
-    }
+    },
+    "createProfile": "New profile"
   },
   "console": {
     "title": "Game Console",
@@ -97,7 +106,7 @@
       "verifying": "Verifying",
       "downloading": "Downloading",
       "launching": "Launching",
-      "running": "Running"
+      "running": "Playing"
     }
   },
   "game": {
@@ -135,7 +144,44 @@
       "repairFailed": "The files couldn't be repaired.",
       "repairIncomplete": "Some files couldn't be repaired.",
       "desktopOnly": "Playing is only available in the desktop app.",
-      "unauthorized": "Unauthorized request."
+      "unauthorized": "Unauthorized request.",
+      "profileBusy": "This profile is still being installed. Wait for it to finish.",
+      "profileNotFound": "That profile doesn't exist anymore.",
+      "invalidProfile": "That profile isn't valid.",
+      "notFound": "A required file wasn't found on the server.",
+      "loaderUnsupported": "This mod loader version can't be launched by Haku.",
+      "loaderMismatch": "The mod loader doesn't match this Minecraft version.",
+      "badResponse": "A server sent an unexpected answer. Try again later.",
+      "rateLimited": "Too many requests. Wait a minute and try again.",
+      "loginCanceled": "Sign-in was canceled.",
+      "loginInProgress": "A Microsoft sign-in window is already open.",
+      "loginFailed": "Microsoft sign-in failed. Please try again.",
+      "noXboxAccount": "This Microsoft account has no Xbox profile yet. Sign in once at xbox.com, then try again.",
+      "childAccount": "This account is under 18 and must be added to a Microsoft family group by an adult first.",
+      "xboxUnavailable": "Xbox Live isn't available in this account's country.",
+      "noMinecraft": "This Microsoft account doesn't own Minecraft: Java Edition.",
+      "tooManyAccounts": "You can add up to 10 Microsoft accounts.",
+      "accountNotFound": "That account was not found.",
+      "accountExpired": "Your Microsoft session has expired. Please sign in again.",
+      "skinNotPng": "Choose a PNG skin file.",
+      "skinTooLarge": "That skin file is too large.",
+      "skinBadSize": "Skins must be 64×64 (or classic 64×32) pixels.",
+      "skinRejected": "Minecraft rejected this skin.",
+      "invalidVariant": "Choose the Classic or Slim model.",
+      "invalidCape": "That cape isn't available.",
+      "invalidServerAddress": "Enter a valid server address, like play.example.com or 1.2.3.4:25565.",
+      "tooManyServers": "You can save up to 30 servers.",
+      "serverExists": "That server is already in your list.",
+      "serverNotFound": "That server is no longer in your list.",
+      "invalidScope": "That game folder was not found.",
+      "invalidFileName": "That file name isn't allowed.",
+      "invalidImage": "That image couldn't be read.",
+      "fileInUse": "That file is in use by another program.",
+      "openFailed": "The folder couldn't be opened.",
+      "worldNotFound": "That world was not found.",
+      "worldInUse": "Close Minecraft before backing up a world from this folder.",
+      "backupInProgress": "This world is already being backed up.",
+      "backupFailed": "The backup couldn't be created."
     }
   },
   "settings": {
@@ -163,7 +209,9 @@
         "recommended": "Recommended range for most players.",
         "modded": "Good for large modpacks and shaders.",
         "high": "Very high. Make sure your system keeps enough RAM free."
-      }
+      },
+      "system": "This PC has {{total}} GB of RAM. Up to {{max}} GB can go to Minecraft; the rest stays free for Windows.",
+      "adjusted": "Lowered from {{from}} GB to {{to}} GB: the saved value was more than this PC can spare."
     },
     "java": {
       "title": "Java",
@@ -225,7 +273,15 @@
       "console": "Game console",
       "consoleHint": "Opens live logs automatically when a download or launch starts.",
       "lowPower": "Low power mode",
-      "lowPowerHint": "Keeps the background video paused."
+      "lowPowerHint": "Keeps the background video paused.",
+      "sounds": {
+        "title": "Sound Effects",
+        "toggle": "UI sound effects",
+        "toggleHint": "Play subtle crystalline sounds on clicks and game events.",
+        "volume": "Sound volume",
+        "volumeValue": "{{value}}%",
+        "test": "Test"
+      }
     },
     "repair": {
       "title": "Verify / Repair Files",
@@ -265,6 +321,376 @@
         "unauthorized": "Unauthorized request.",
         "unknown": "Something went wrong while processing the background."
       }
+    },
+    "nav": {
+      "title": "On this page",
+      "aria": "Settings sections"
+    }
+  },
+  "profiles": {
+    "title": "Profiles",
+    "subtitle": "Each profile has its own folder for mods, worlds and settings.",
+    "emptyTitle": "No profiles yet",
+    "emptyBody": "Create a profile with Fabric, Quilt, Forge or NeoForge, or drop a .mrpack modpack onto the window.",
+    "loaders": {
+      "vanilla": "Vanilla",
+      "fabric": "Fabric",
+      "quilt": "Quilt",
+      "forge": "Forge",
+      "neoforge": "NeoForge"
+    },
+    "loaderHints": {
+      "vanilla": "Plain Minecraft. No mods, but its own folder for worlds and settings.",
+      "fabric": "Lightweight and fast to update. Home of Sodium, Iris and most performance mods.",
+      "quilt": "A Fabric fork. Runs most Fabric mods too.",
+      "forge": "The classic loader for big content mods.",
+      "neoforge": "The modern Forge successor, used by most new content mods."
+    },
+    "create": {
+      "button": "New profile",
+      "title": "New profile",
+      "name": "Name",
+      "mcVersion": "Minecraft version",
+      "loader": "Mod loader",
+      "loaderVersion": "{{loader}} version",
+      "recommended": "{{version}} (recommended)",
+      "unstable": "{{version}} (beta)",
+      "noLoaderVersion": "{{loader}} isn't available for Minecraft {{version}} yet. Pick another version or loader.",
+      "submit": "Create profile",
+      "creating": "Creating…"
+    },
+    "fps": {
+      "toggle": "Add performance mods",
+      "title": "Performance pack",
+      "hint": "Sodium, Lithium and FerriteCore: more FPS and less memory use.",
+      "hintForge": "Installs whichever of Sodium, Lithium and FerriteCore exist for Forge (usually FerriteCore only).",
+      "button": "Install",
+      "missing": "Not available for this version: {{mods}}"
+    },
+    "progress": {
+      "starting": "Getting ready…",
+      "loader": "Installing {{loader}}…",
+      "mod": "Downloading {{title}}…",
+      "files": "Downloading modpack files…",
+      "overrides": "Copying configs and extras…"
+    },
+    "import": {
+      "button": "Import modpack",
+      "title": "Import modpack",
+      "packVersion": "Pack version {{version}}",
+      "fileCount": "{{count}} files",
+      "explain": "A new profile is created and every file is downloaded from Modrinth and checked.",
+      "submit": "Import",
+      "importing": "Importing…",
+      "dialogTitle": "Choose a modpack (.mrpack)",
+      "dialogButton": "Open",
+      "dropTitle": "Drop to import",
+      "dropBody": "Modrinth modpacks (.mrpack or .zip)"
+    },
+    "tabs": {
+      "installed": "Installed ({{count}})",
+      "store": "Store"
+    },
+    "rename": "Rename profile",
+    "play": "Play",
+    "openFolder": "Open profile folder",
+    "fromPack": "From {{name}} {{version}}",
+    "fromPackShort": "from modpack",
+    "dependency": "needed by another mod",
+    "lastPlayed": "Last played {{date}}",
+    "neverPlayed": "Never played",
+    "vanillaNote": "Vanilla profiles can't run mods. You can still add resource packs from the Store.",
+    "noContent": "Nothing installed yet.",
+    "openStore": "Open the store",
+    "delete": {
+      "button": "Delete profile",
+      "title": "Delete \"{{name}}\"?",
+      "body": "The profile is removed from Haku.",
+      "files": "Also move its folder to the Recycle Bin",
+      "filesHint": "Worlds, mods, screenshots and settings of this profile. You can restore them from the Recycle Bin.",
+      "confirm": "Delete"
+    },
+    "errors": {
+      "unknown": "Something went wrong. Try again.",
+      "desktopOnly": "Only available in the desktop app.",
+      "unauthorized": "Unauthorized request.",
+      "offline": "No internet connection.",
+      "network": "Couldn't reach the server. Check your connection.",
+      "notFound": "It wasn't found on the server.",
+      "rateLimited": "Too many requests. Wait a minute and try again.",
+      "badResponse": "The server sent an unexpected answer. Try again later.",
+      "badUrl": "Blocked a download from an address that isn't allowed.",
+      "corruptDownload": "A downloaded file failed verification. Try again.",
+      "tooLarge": "A file is too large.",
+      "unsafePath": "The pack tries to write files outside its folder, so it was blocked.",
+      "invalidPack": "That isn't a valid Modrinth modpack (.mrpack).",
+      "curseforgeUnsupported": "CurseForge modpacks aren't supported. Download the Modrinth (.mrpack) version of the pack instead.",
+      "loaderUnsupported": "This mod loader version uses an old installer Haku can't run.",
+      "loaderMismatch": "The mod loader doesn't match this Minecraft version.",
+      "noLoaderForVersion": "This mod loader isn't available for that Minecraft version.",
+      "invalidLoader": "Unknown mod loader.",
+      "invalidLoaderVersion": "That mod loader version isn't valid.",
+      "invalidVersion": "That Minecraft version isn't valid.",
+      "tooManyProfiles": "You have reached the profile limit.",
+      "profileBusy": "This profile is busy installing. Wait for it to finish.",
+      "profileRunning": "Close the game first.",
+      "profileNotFound": "That profile doesn't exist anymore.",
+      "invalidProfile": "That profile isn't valid.",
+      "deleteFailed": "The profile folder couldn't be moved to the Recycle Bin.",
+      "fileInUse": "The file is in use. Close the game and try again.",
+      "needsLoader": "Mods need a mod loader. Create a Fabric, Quilt, Forge or NeoForge profile.",
+      "noCompatibleVersion": "No version of this project works with this Minecraft version and loader.",
+      "unsupportedType": "This kind of project can't be installed here.",
+      "invalidProject": "That project isn't valid.",
+      "openFailed": "The folder couldn't be opened."
+    }
+  },
+  "store": {
+    "types": {
+      "mod": "Mods",
+      "shader": "Shaders",
+      "resourcepack": "Resource Packs"
+    },
+    "searchPlaceholder": "Search Modrinth…",
+    "sortLabel": "Sort by",
+    "sort": {
+      "relevance": "Relevance",
+      "downloads": "Downloads",
+      "follows": "Followers",
+      "updated": "Recently updated",
+      "newest": "Newest"
+    },
+    "by": "by {{author}}",
+    "install": "Install",
+    "installing": "Installing…",
+    "installed": "Installed",
+    "remove": "Remove",
+    "removeNamed": "Remove {{title}}",
+    "loading": "Searching…",
+    "loadMore": "Load more",
+    "empty": "Nothing found for this version.",
+    "needsLoader": "Mods need a mod loader. Create a Fabric, Quilt, Forge or NeoForge profile to install mods.",
+    "irisHint": "Shaders need the Iris mod in this profile.",
+    "installIris": "Install Iris",
+    "shaderForge": "Forge has no shader loader on Modrinth. Use a Fabric or NeoForge profile with Iris for shaders.",
+    "shaderVanilla": "Shaders need a mod loader. Use a Fabric, Quilt or NeoForge profile with Iris.",
+    "attribution": "Results from Modrinth. Only versions that match this profile's Minecraft version and loader are shown."
+  },
+  "accounts": {
+    "title": "Accounts",
+    "subtitle": "Play offline with a username, or sign in with your Microsoft account.",
+    "offline": "Offline account",
+    "offlineUnnamed": "No username yet",
+    "microsoft": "Microsoft account",
+    "active": "Active",
+    "use": "Use",
+    "signOut": "Sign out {{name}}",
+    "signIn": "Sign in with Microsoft",
+    "signingIn": "Waiting for Microsoft sign-in…",
+    "signInAgain": "Sign in again",
+    "noSecureStorage": "Secure storage isn't available on this system, so you'll need to sign in again after restarting Haku.",
+    "skin": {
+      "viewerLabel": "3D preview of your Minecraft character",
+      "dragHint": "Drag to rotate",
+      "preview": "Preview",
+      "model": "Skin model",
+      "variants": {
+        "classic": "Classic",
+        "slim": "Slim"
+      },
+      "variantHint": "Choose a new skin file to change the model.",
+      "choose": "Change skin",
+      "upload": "Upload",
+      "reset": "Reset to default skin",
+      "dialogTitle": "Choose a skin",
+      "dialogButton": "Choose",
+      "offlineNote": "Offline skins are shown here in Haku only. Minecraft and servers don't see them."
+    },
+    "capes": {
+      "title": "Cape",
+      "none": "This account has no capes.",
+      "hide": "No cape"
+    }
+  },
+  "quickJoin": {
+    "title": "Servers",
+    "launchesWith": "Joins with {{target}}",
+    "vanillaTarget": "Minecraft {{version}}",
+    "refresh": "Refresh status",
+    "empty": "Save your favorite servers here and join them in one click.",
+    "add": "Add server",
+    "name": "Server name",
+    "namePlaceholder": "Name (optional)",
+    "address": "Server address",
+    "addressPlaceholder": "play.example.com",
+    "save": "Save server",
+    "remove": "Remove {{name}}",
+    "pinging": "Checking…",
+    "offline": "Can't reach server",
+    "players": "{{online}}/{{max}} online",
+    "ping": "{{ms}} ms"
+  },
+  "playtime": {
+    "played": "{{time}} played",
+    "lessThanMinute": "< 1m",
+    "minutes": "{{m}}m",
+    "hours": "{{h}}h",
+    "hoursMinutes": "{{h}}h {{m}}m",
+    "sessions": "Sessions: {{count}}"
+  },
+  "crash": {
+    "exitCode": "exit code {{code}}",
+    "analyzing": "Looking for the cause…",
+    "mods": "Mods involved:",
+    "needs": "Needs:",
+    "showLog": "Show log",
+    "hideLog": "Hide log",
+    "gameOutput": "Game output",
+    "copyLog": "Copy log",
+    "copyReport": "Copy crash report",
+    "copied": "Copied",
+    "showReport": "Show report file",
+    "noLog": "No log output was captured.",
+    "actions": {
+      "ram": "Increase RAM in Settings",
+      "openProfile": "Open profile mods",
+      "repair": "Repair game files",
+      "javaSettings": "Open Java Settings"
+    },
+    "reasons": {
+      "outOfMemory": {
+        "title": "Minecraft ran out of memory",
+        "fix": "Give it more RAM in Settings (6–8 GB is plenty for most modpacks), then try again."
+      },
+      "heapReserve": {
+        "title": "Java couldn't reserve the RAM you set",
+        "fix": "Lower the RAM slider in Settings so it fits your computer's free memory, and make sure you use 64-bit Java."
+      },
+      "legacyJava": {
+        "title": "Wrong Java Version (Java 8 Required)",
+        "fix": "Minecraft 1.12.2 and versions below 1.16.5 cannot run on Java 21/17. Select or install Java 8 in Settings → Java."
+      },
+      "wrongJava": {
+        "title": "Wrong Java version",
+        "fix": "This version needs Java {{java}} or newer. Install it, or pick it in Settings → Java."
+      },
+      "missingDependency": {
+        "title": "A mod is missing or incompatible",
+        "fix": "Install the missing mods, or update/remove the mods listed below so their versions match."
+      },
+      "duplicateMod": {
+        "title": "The same mod is installed twice",
+        "fix": "Remove the duplicate copy from the profile's mods folder."
+      },
+      "mixinFailure": {
+        "title": "A mod couldn't load into the game",
+        "fix": "The mod below doesn't work with this Minecraft or loader version, or conflicts with another mod. Update or remove it."
+      },
+      "wrongModVersion": {
+        "title": "A mod was made for a different version",
+        "fix": "One of your mods was built for another Minecraft or loader version. Update your mods, or remove the ones listed below."
+      },
+      "modCrash": {
+        "title": "A mod crashed the game",
+        "fix": "The crash report points to the mod below. Update it, or remove it to see if the crash stops."
+      },
+      "graphicsDriver": {
+        "title": "Graphics driver problem",
+        "fix": "Update your graphics driver from NVIDIA, AMD or Intel. Shader mods can also trigger this."
+      },
+      "nativeCrash": {
+        "title": "Java crashed inside native code",
+        "fix": "This is usually caused by a graphics driver, an overlay app or a rendering mod. Update your drivers and try without shaders."
+      },
+      "corruptFiles": {
+        "title": "Game files are damaged",
+        "fix": "Repair the game files to download the broken ones again."
+      },
+      "manualCrash": {
+        "title": "Crash triggered with F3 + C",
+        "fix": "You held F3 + C, which crashes the game on purpose. Nothing is wrong."
+      },
+      "unknown": {
+        "title": "Minecraft crashed",
+        "fix": "We couldn't find a known cause. Check the log below, or share the crash report when asking for help."
+      }
+    }
+  },
+  "library": {
+    "title": "Library",
+    "subtitle": "Screenshots and worlds from your game folders.",
+    "scopeLabel": "Game folder",
+    "scopes": {
+      "root": "Shared game folder",
+      "profile": "{{name}} ({{version}} · {{loader}})",
+      "version": "Minecraft {{version}} (own folder)"
+    },
+    "tabs": {
+      "screenshots": "Screenshots",
+      "worlds": "Worlds"
+    },
+    "refresh": "Refresh",
+    "loading": "Loading…",
+    "screenshots": {
+      "count": "Screenshots: {{count}}",
+      "openFolder": "Open folder",
+      "emptyTitle": "No screenshots yet",
+      "emptyHint": "Press F2 in Minecraft to take one. It will show up here.",
+      "copy": "Copy to clipboard",
+      "copied": "Copied",
+      "reveal": "Show in folder",
+      "delete": "Delete",
+      "confirmDelete": "Move to Recycle Bin?",
+      "previous": "Previous screenshot",
+      "next": "Next screenshot"
+    },
+    "worlds": {
+      "count": "Worlds: {{count}}",
+      "backupCount": "Backups: {{count}}",
+      "lastBackup": "last backup {{date}}",
+      "openBackups": "Open backups folder",
+      "emptyTitle": "No worlds here yet",
+      "emptyHint": "Worlds you create in this game folder will show up here.",
+      "modes": {
+        "survival": "Survival",
+        "creative": "Creative",
+        "adventure": "Adventure",
+        "spectator": "Spectator"
+      },
+      "lastPlayed": "Played {{date}}",
+      "openWorld": "Open {{name}} folder",
+      "backup": "Back up (.zip)",
+      "backingUp": "Backing up…",
+      "compressing": "Compressing",
+      "saved": "Saved as {{name}}"
+    }
+  },
+  "updates": {
+    "title": "Updates",
+    "subtitle": "Haku updates itself from its GitHub releases.",
+    "current": "Version {{version}}",
+    "check": "Check for updates",
+    "restart": "Restart and update",
+    "states": {
+      "unsupported": "Updates work only in the installed app, not in development mode.",
+      "idle": "Checks automatically on start and every 6 hours.",
+      "checking": "Checking for updates…",
+      "upToDate": "You're on the latest version.",
+      "downloading": "Downloading version {{version}}… {{percent}}%",
+      "downloaded": "Version {{version}} is ready. It installs when you restart Haku."
+    },
+    "errors": {
+      "rateLimit": "GitHub is limiting requests right now. Try again in a little while.",
+      "noRelease": "No published release was found on GitHub yet.",
+      "network": "Couldn't reach GitHub. Check your internet connection.",
+      "unknown": "The update check failed. Try again later."
+    },
+    "busyHint": "Close Minecraft before restarting to update.",
+    "toast": {
+      "title": "Haku {{version}} is ready",
+      "body": "Restart now, or it installs the next time you close Haku.",
+      "bodyBusy": "It installs after you close Minecraft and Haku.",
+      "later": "Later"
     }
   }
 }

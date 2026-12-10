@@ -8,7 +8,8 @@ const CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
+  // Modrinth mağazasındaki proje simgeleri
+  "img-src 'self' data: haku-media: https://cdn.modrinth.com",
   "media-src 'self' haku-media:",
 ].join('; ');
 
@@ -27,6 +28,8 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    // Paketleme çıktısı (electron-builder) izlenmesin: kilitli .exe dosyaları Vite'ı çökertiyor
+    watch: { ignored: ['**/release/**', '**/build/**'] },
   },
   build: {
     outDir: 'dist',

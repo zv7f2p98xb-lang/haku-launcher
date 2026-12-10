@@ -1,13 +1,28 @@
 import { CircleAlert, Coffee, Download, Settings, TerminalSquare, X } from 'lucide-react';
 import { hasTranslation, useLanguage } from '../i18n/LanguageContext.jsx';
+import CrashCard from './CrashCard.jsx';
 
 /**
  * OYNA'nın üstünde çıkan uyarı kartı: Java sorunu, geçersiz kullanıcı adı,
  * başlatma hatası veya oyunun çökmesi.
  */
-export default function GameAlert({ launchError, crash, onDismiss, onOpenSettings, onOpenConsole }) {
+export default function GameAlert({ launchError, crash, crashAnalysis, onDismiss, onOpenSettings, onOpenConsole, onOpenProfile, onRepair }) {
   const { t } = useLanguage();
   if (!launchError && !crash) return null;
+  // Çökme: analizli çözüm kartı
+  if (crash && !launchError) {
+    return (
+      <CrashCard
+        crash={crash}
+        analysis={crashAnalysis}
+        onDismiss={onDismiss}
+        onOpenSettings={onOpenSettings}
+        onOpenConsole={onOpenConsole}
+        onOpenProfile={onOpenProfile}
+        onRepair={onRepair}
+      />
+    );
+  }
 
   let icon = CircleAlert;
   let title;
@@ -19,7 +34,8 @@ export default function GameAlert({ launchError, crash, onDismiss, onOpenSetting
     body = t('game.crash.body', { code: crash.code ?? '?' });
     actions.push({ key: 'console', icon: TerminalSquare, label: t('game.actions.openConsole'), onClick: onOpenConsole });
   } else if (launchError.error === 'java') {
-    const { reason, required, java } = launchError.java;
+    // Ayrıntı eksik gelse bile kart çizilsin; aksi hâlde tüm arayüz çöker
+    const { reason = 'notFound', required = '?', java } = launchError.java ?? {};
     icon = Coffee;
     title = t('game.java.title', { required });
     body = t(`game.java.reasons.${reason}`, { required, found: java?.major ?? '?' });
@@ -30,15 +46,19 @@ export default function GameAlert({ launchError, crash, onDismiss, onOpenSetting
       primary: true,
       onClick: () => window.haku?.game?.openJavaDownload(required),
     });
-    actions.push({ key: 'settings', icon: Settings, label: t('game.actions.openSettings'), onClick: onOpenSettings });
+    actions.push({ key: 'settings', icon: Settings, label: t('game.actions.openSettings'), onClick: () => onOpenSettings('java') });
   } else if (launchError.error === 'invalidUsername') {
     title = t('game.errors.invalidUsername');
     body = t(`settings.username.errors.${launchError.detail ?? 'empty'}`);
-    actions.push({ key: 'settings', icon: Settings, label: t('game.actions.openSettings'), primary: true, onClick: onOpenSettings });
+    actions.push({ key: 'settings', icon: Settings, label: t('game.actions.openSettings'), primary: true, onClick: () => onOpenSettings('accounts') });
   } else {
     title = t('game.errors.title');
     const key = `game.errors.${launchError.error}`;
     body = t(hasTranslation(key) ? key : 'game.errors.unknown');
+    // Microsoft oturumu bittiyse hesaplar Ayarlar'da
+    if (launchError.error === 'accountExpired' || launchError.error === 'accountNotFound') {
+      actions.push({ key: 'settings', icon: Settings, label: t('game.actions.openSettings'), primary: true, onClick: () => onOpenSettings('accounts') });
+    }
     actions.push({ key: 'console', icon: TerminalSquare, label: t('game.actions.openConsole'), onClick: onOpenConsole });
   }
 

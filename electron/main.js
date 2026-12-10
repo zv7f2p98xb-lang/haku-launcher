@@ -3,6 +3,11 @@ const path = require('node:path');
 const { registerMediaScheme, handleMediaProtocol } = require('./media-protocol');
 const { registerBackgroundIpc } = require('./background');
 const { registerGameIpc } = require('./game/launcher');
+const { registerContentIpc } = require('./game/content-ipc');
+const { registerAccountIpc } = require('./game/account-ipc');
+const { registerQolIpc } = require('./game/qol-ipc');
+const { isAllowedLoginNavigation } = require('./game/accounts');
+const { registerUpdaterIpc } = require('./updater');
 
 const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL;
 const isDev = !app.isPackaged && Boolean(DEV_SERVER_URL);
@@ -108,6 +113,13 @@ function registerIpcHandlers() {
   registerBackgroundIpc(trustedWindow);
   // Minecraft: sürüm listesi, Java kontrolü, indirme/başlatma, onarım ve loglar (electron/game/)
   registerGameIpc(trustedWindow, () => mainWindow);
+  registerContentIpc(trustedWindow, () => mainWindow);
+  // Microsoft hesapları, skin/pelerin ve Hızlı Sunucu Girişi listesi
+  registerAccountIpc(trustedWindow, () => mainWindow);
+  // Çökme analizi, ekran görüntüleri, oynama süresi, dünya yedekleme
+  registerQolIpc(trustedWindow, () => mainWindow);
+  // Otomatik güncelleme (yalnızca kurulu uygulamada çalışır)
+  registerUpdaterIpc(trustedWindow, () => mainWindow);
 }
 
 function hardenSecurity() {
@@ -117,6 +129,8 @@ function hardenSecurity() {
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
     // Uygulama dışına gezinmeyi engelle
     contents.on('will-navigate', (event, url) => {
+      // Microsoft giriş penceresi yalnızca Microsoft'un giriş sunucularında gezinebilir
+      if (isAllowedLoginNavigation(contents, url)) return;
       const allowed = isDev ? url.startsWith(DEV_SERVER_URL) : url.startsWith('file://');
       if (!allowed) event.preventDefault();
     });

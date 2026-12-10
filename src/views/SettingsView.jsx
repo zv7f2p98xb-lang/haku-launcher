@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CircleAlert,
   CircleCheck,
@@ -13,16 +13,23 @@ import {
   MonitorCog,
   RefreshCw,
   RotateCcw,
+  Play,
   ShieldCheck,
   SlidersHorizontal,
-  User,
+  Users,
+  Volume2,
   Wand2,
 } from 'lucide-react';
 import { hasTranslation, useLanguage } from '../i18n/LanguageContext.jsx';
 import ProgressBar from '../components/ProgressBar.jsx';
+import AccountsCard from '../components/AccountsCard.jsx';
+import { INPUT_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON, SectionTitle, ToggleRow } from '../components/ui.jsx';
 import { BG_BLUR, BG_DIM } from '../hooks/useBackgroundEffects.js';
+import { configureSfx, playLaunch, playNav } from '../audio/sfx.js';
+import UpdatesCard from '../components/UpdatesCard.jsx';
 
 export const RAM_MIN = 2;
+// Bilgisayarın belleği bilinmiyorsa (tarayıcıda) kullanılan üst sınır
 export const RAM_MAX = 16;
 
 // Varsayılan video dosyasının adı (çevrilmez, dosya adıdır)
@@ -47,134 +54,282 @@ function ramHintKey(gb) {
   return 'settings.ram.hints.high';
 }
 
-export default function SettingsView({ gameSettings, version, game, background, backgroundEffects }) {
+// Sağdaki "On this page" menüsünün sırası; başlıklar kartların kendi başlık çevirileridir
+const SECTIONS = [
+  { id: 'accounts', icon: Users, title: 'accounts.title' },
+  { id: 'ram', icon: MemoryStick, title: 'settings.ram.title' },
+  { id: 'java', icon: Coffee, title: 'settings.java.title' },
+  { id: 'game', icon: Gamepad2, title: 'settings.game.title' },
+  { id: 'versionList', icon: Layers, title: 'settings.versionList.title' },
+  { id: 'launcher', icon: MonitorCog, title: 'settings.launcher.title' },
+  { id: 'repair', icon: ShieldCheck, title: 'settings.repair.title' },
+  { id: 'background', icon: Film, title: 'settings.background.title' },
+  { id: 'updates', icon: RefreshCw, title: 'updates.title' },
+];
+
+// Bir bölüm, üst kenarı kaydırma alanının bu kadar px altına geldiğinde "aktif" sayılır
+const SPY_OFFSET = 120;
+
+/**
+ * Kaydırma konumuna göre aktif bölümü izler; tıklamayla yumuşak kaydırır.
+ * Tıklama sonrası kaydırma sürerken izleme durur, böylece vurgu ara bölümlerde titremez.
+ */
+function useSectionSpy(containerRef) {
+  const [active, setActive] = useState(SECTIONS[0].id);
+  const lockRef = useRef(null);
+  const measureRef = useRef(() => {});
+
+  // Kilidi (yeniden) kur; süre dolunca konumu bir kez ölç ki vurgu son duruma otursun
+  const lock = useCallback((ms) => {
+    clearTimeout(lockRef.current);
+    lockRef.current = setTimeout(() => {
+      lockRef.current = null;
+      measureRef.current();
+    }, ms);
+  }, []);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return undefined;
+    let frame = 0;
+
+    const measure = () => {
+      frame = 0;
+      if (lockRef.current) return;
+      const top = container.getBoundingClientRect().top;
+      let current = SECTIONS[0].id;
+      for (const el of container.querySelectorAll('[data-section]')) {
+        if (el.getBoundingClientRect().top - top <= SPY_OFFSET) current = el.dataset.section;
+      }
+      // En alta inildiyse son kısa bölümler de seçilebilsin
+      if (container.scrollTop + container.clientHeight >= container.scrollHeight - 4) {
+        current = SECTIONS[SECTIONS.length - 1].id;
+      }
+      setActive(current);
+    };
+    measureRef.current = measure;
+    const onScroll = () => {
+      // Tıklamayla başlayan kaydırma sürerken kilidi uzat
+      if (lockRef.current) lock(150);
+      else if (!frame) frame = requestAnimationFrame(measure);
+    };
+
+    measure();
+    container.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      container.removeEventListener('scroll', onScroll);
+      cancelAnimationFrame(frame);
+      clearTimeout(lockRef.current);
+      lockRef.current = null;
+      measureRef.current = () => {};
+    };
+  }, [containerRef, lock]);
+
+  const scrollTo = useCallback(
+    (id) => {
+      const el = containerRef.current?.querySelector(`[data-section="${id}"]`);
+      if (!el) return;
+      setActive(id);
+      lock(700);
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+    [containerRef, lock],
+  );
+
+  return { active, scrollTo };
+}
+
+export default function SettingsView({ gameSettings, accounts, version, game, background, backgroundEffects, updates, focus }) {
   const { t } = useLanguage();
   const { settings, update } = gameSettings;
   const username = settings.username;
   const onUsernameChange = (value) => update({ username: value });
-  const ram = Math.min(RAM_MAX, Math.max(RAM_MIN, Math.round(settings.ramMb / 1024)));
+  // Üst sınır bu bilgisayarın belleğine göre ana süreçten gelir (Windows'a pay bırakılmış hâliyle)
+  const { memory, ramAdjusted } = gameSettings;
+  const ramMax = memory ? Math.max(RAM_MIN, Math.floor(memory.maxMb / 1024)) : RAM_MAX;
+  const ram = Math.min(ramMax, Math.max(RAM_MIN, Math.round(settings.ramMb / 1024)));
   const onRamChange = (gb) => update({ ramMb: gb * 1024 });
-  const fill = ((ram - RAM_MIN) / (RAM_MAX - RAM_MIN)) * 100;
+  const fill = ramMax > RAM_MIN ? ((ram - RAM_MIN) / (ramMax - RAM_MIN)) * 100 : 100;
   const errorKey = validateUsername(username);
-  const ticks = Array.from({ length: (RAM_MAX - RAM_MIN) / 2 + 1 }, (_, i) => RAM_MIN + i * 2);
+  // 2 GB aralıklı işaretler; üst sınır tek sayıysa en sona o da eklenir
+  const ticks = Array.from({ length: Math.floor((ramMax - RAM_MIN) / 2) + 1 }, (_, i) => RAM_MIN + i * 2);
+  if (ticks[ticks.length - 1] !== ramMax) ticks.push(ramMax);
+  const gb = (mb) => Math.round((mb / 1024) * 10) / 10;
+
+  const scrollRef = useRef(null);
+  const { active, scrollTo } = useSectionSpy(scrollRef);
+  const [flash, setFlash] = useState(null);
+
+  // Başka bir sayfadan belirli bir bölüm istendiyse (ör. çökme kartı → Java) oraya git ve kartı kısaca parlat
+  useEffect(() => {
+    // Yalnızca az önce yapılmış istek: sayfa sonradan normal açılınca eski istek tekrar kaydırmasın
+    if (!focus?.section || Date.now() - focus.nonce > 2000) return undefined;
+    const frame = requestAnimationFrame(() => scrollTo(focus.section));
+    setFlash(focus.section);
+    const timer = setTimeout(() => setFlash(null), 1600);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [focus, scrollTo]);
+
+  const section = (id, children) => (
+    <div
+      data-section={id}
+      className={`scroll-mt-6 rounded-2xl transition-shadow duration-500 ${
+        flash === id ? 'shadow-[0_0_0_1px_rgb(56_189_248/0.6),0_0_32px_rgb(56_189_248/0.25)]' : ''
+      }`}
+    >
+      {children}
+    </div>
+  );
 
   return (
-    <section className="animate-fade-in h-full overflow-y-auto bg-gradient-to-b from-slate-900/60 to-zinc-950 px-10 pt-10 pb-10">
-      <header>
-        <h2 className="text-2xl font-bold text-zinc-100">{t('settings.title')}</h2>
-        <p className="mt-1 text-sm text-zinc-500">{t('settings.subtitle')}</p>
-      </header>
+    <section
+      ref={scrollRef}
+      className="animate-fade-in h-full overflow-y-auto bg-gradient-to-b from-slate-900/60 to-zinc-950 px-10 pt-10 pb-10"
+    >
+      <div className="mx-auto max-w-5xl">
+        <header>
+          <h2 className="text-2xl font-bold text-zinc-100">{t('settings.title')}</h2>
+          <p className="mt-1 text-sm text-zinc-500">{t('settings.subtitle')}</p>
+        </header>
 
-      <div className="mt-8 max-w-2xl space-y-5">
-        {/* Kullanıcı adı */}
-        <div className="glass rounded-2xl p-6">
-          <SectionTitle icon={User} title={t('settings.username.title')} subtitle={t('settings.username.subtitle')} />
+        <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_13rem]">
+          <div className="min-w-0 space-y-5">
+            {/* Hesaplar: offline kullanıcı adı + Microsoft hesapları, 3D skin */}
+            {section(
+              'accounts',
+              <AccountsCard accounts={accounts} username={username} onUsernameChange={onUsernameChange} usernameError={errorKey} />,
+            )}
 
-          <div className="mt-5">
-            <div
-              className={`flex items-center rounded-xl border bg-zinc-950/60 transition-colors focus-within:ring-2 ${
-                errorKey
-                  ? 'border-red-400/40 focus-within:ring-red-400/20'
-                  : 'border-white/10 focus-within:border-cyan-400/50 focus-within:ring-cyan-400/15'
-              }`}
-            >
-              <input
-                id="username"
-                value={username}
-                onChange={(e) => onUsernameChange(e.target.value.replace(/\s/g, ''))}
-                maxLength={16}
-                spellCheck={false}
-                autoComplete="off"
-                placeholder={t('settings.username.placeholder')}
-                aria-label={t('settings.username.title')}
-                aria-invalid={Boolean(errorKey)}
-                aria-describedby="username-help"
-                className="w-full bg-transparent px-4 py-3 text-sm font-medium text-zinc-100 placeholder:text-zinc-600 focus:outline-none"
-              />
-              <span className="pr-4 text-xs tabular-nums text-zinc-600">{username.length}/16</span>
-            </div>
-            <p
-              id="username-help"
-              className={`mt-2 flex items-center gap-1.5 text-xs ${errorKey ? 'text-red-300' : 'text-emerald-300/80'}`}
-            >
-              {errorKey ? <CircleAlert className="size-3.5" /> : <CircleCheck className="size-3.5" />}
-              {t(errorKey ?? 'settings.username.valid')}
-            </p>
+            {/* RAM */}
+            {section(
+              'ram',
+              <div className="glass rounded-2xl p-6">
+                <div className="flex items-start justify-between gap-4">
+                  <SectionTitle icon={MemoryStick} title={t('settings.ram.title')} subtitle={t('settings.ram.subtitle')} />
+                  <div className="text-right">
+                    <span className="text-3xl font-black tabular-nums text-cyan-300">{ram}</span>
+                    <span className="ml-1 text-sm font-semibold text-zinc-500">{t('settings.ram.unit')}</span>
+                  </div>
+                </div>
+
+                <div className="mt-6">
+                  <input
+                    type="range"
+                    min={RAM_MIN}
+                    max={ramMax}
+                    step={1}
+                    value={ram}
+                    onChange={(e) => onRamChange(Number(e.target.value))}
+                    aria-label={t('settings.ram.ariaLabel')}
+                    className="haku-range"
+                    style={{ '--fill': `${fill}%` }}
+                  />
+                  <div className="mt-2 flex justify-between px-0.5 text-[10px] font-medium tabular-nums text-zinc-600">
+                    {ticks.map((tick) => (
+                      <button
+                        key={tick}
+                        type="button"
+                        onClick={() => onRamChange(tick)}
+                        className={`w-6 text-center transition-colors hover:text-cyan-300 ${tick === ram ? 'text-cyan-300' : ''}`}
+                      >
+                        {tick}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <p className="mt-4 rounded-lg bg-white/[0.03] px-3 py-2 text-xs text-zinc-400">{t(ramHintKey(ram))}</p>
+                {memory && (
+                  <p className="mt-2 px-1 text-[11px] text-zinc-500">
+                    {t('settings.ram.system', { total: gb(memory.totalMb), max: ramMax })}
+                  </p>
+                )}
+                {ramAdjusted && (
+                  <p className="mt-3 flex items-start gap-2 rounded-lg border border-amber-400/20 bg-amber-400/[0.07] px-3 py-2 text-xs text-amber-200">
+                    <CircleAlert className="mt-px size-3.5 shrink-0" />
+                    {t('settings.ram.adjusted', { from: gb(ramAdjusted.fromMb), to: gb(ramAdjusted.toMb) })}
+                  </p>
+                )}
+              </div>,
+            )}
+
+            {/* Java */}
+            {section('java', <JavaCard gameSettings={gameSettings} />)}
+
+            {/* Oyun: çözünürlük, JVM argümanları, izolasyon */}
+            {section('game', <GameCard gameSettings={gameSettings} />)}
+
+            {/* Sürüm listesi filtreleri */}
+            {section(
+              'versionList',
+              <div className="glass rounded-2xl p-6">
+                <SectionTitle icon={Layers} title={t('settings.versionList.title')} subtitle={t('settings.versionList.subtitle')} />
+                <div className="mt-5 space-y-4">
+                  <ToggleRow
+                    label={t('settings.versionList.snapshots')}
+                    hint={t('settings.versionList.snapshotsHint')}
+                    checked={settings.showSnapshots}
+                    onChange={(v) => update({ showSnapshots: v })}
+                  />
+                  <ToggleRow
+                    label={t('settings.versionList.old')}
+                    hint={t('settings.versionList.oldHint')}
+                    checked={settings.showOldVersions}
+                    onChange={(v) => update({ showOldVersions: v })}
+                  />
+                </div>
+              </div>,
+            )}
+
+            {/* Launcher davranışı, konsol, düşük güç */}
+            {section('launcher', <LauncherCard gameSettings={gameSettings} />)}
+
+            {/* Dosyaları doğrula / onar */}
+            {section('repair', <RepairCard version={version} game={game} />)}
+
+            {/* Canlı arka plan */}
+            {section('background', <BackgroundCard background={background} effects={backgroundEffects} />)}
+
+            {/* Otomatik güncelleme */}
+            {section('updates', <UpdatesCard updates={updates} gameBusy={game.busy} />)}
           </div>
+
+          {/* Hızlı geçiş: yalnızca geniş pencerede, kartlarla birlikte kaymaz */}
+          <aside className="hidden lg:block">
+            <nav aria-label={t('settings.nav.aria')} className="sticky top-6">
+              <p className="mb-3 px-3 text-[10px] font-semibold tracking-widest text-zinc-500 uppercase">{t('settings.nav.title')}</p>
+              <ul className="space-y-0.5 border-l border-white/5">
+                {SECTIONS.map(({ id, icon: Icon, title }) => {
+                  const isActive = active === id;
+                  return (
+                    <li key={id} className="relative">
+                      <span
+                        aria-hidden="true"
+                        className={`absolute top-1/2 -left-px h-5 w-0.5 -translate-y-1/2 rounded-full bg-sky-400 shadow-[0_0_10px_rgb(56_189_248)] transition-opacity duration-200 ${
+                          isActive ? 'opacity-100' : 'opacity-0'
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => scrollTo(id)}
+                        aria-current={isActive ? 'location' : undefined}
+                        className={`flex w-full items-center gap-2.5 rounded-r-lg px-3 py-1.5 text-left text-xs transition-colors ${
+                          isActive ? 'bg-sky-400/[0.07] font-semibold text-sky-400' : 'text-zinc-500 hover:bg-white/[0.03] hover:text-zinc-200'
+                        }`}
+                      >
+                        <Icon className="size-3.5 shrink-0" strokeWidth={isActive ? 2.25 : 1.75} />
+                        <span className="truncate">{t(title)}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </nav>
+          </aside>
         </div>
-
-        {/* RAM */}
-        <div className="glass rounded-2xl p-6">
-          <div className="flex items-start justify-between gap-4">
-            <SectionTitle icon={MemoryStick} title={t('settings.ram.title')} subtitle={t('settings.ram.subtitle')} />
-            <div className="text-right">
-              <span className="text-3xl font-black tabular-nums text-cyan-300">{ram}</span>
-              <span className="ml-1 text-sm font-semibold text-zinc-500">{t('settings.ram.unit')}</span>
-            </div>
-          </div>
-
-          <div className="mt-6">
-            <input
-              type="range"
-              min={RAM_MIN}
-              max={RAM_MAX}
-              step={1}
-              value={ram}
-              onChange={(e) => onRamChange(Number(e.target.value))}
-              aria-label={t('settings.ram.ariaLabel')}
-              className="haku-range"
-              style={{ '--fill': `${fill}%` }}
-            />
-            <div className="mt-2 flex justify-between px-0.5 text-[10px] font-medium tabular-nums text-zinc-600">
-              {ticks.map((tick) => (
-                <button
-                  key={tick}
-                  type="button"
-                  onClick={() => onRamChange(tick)}
-                  className={`w-6 text-center transition-colors hover:text-cyan-300 ${tick === ram ? 'text-cyan-300' : ''}`}
-                >
-                  {tick}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <p className="mt-4 rounded-lg bg-white/[0.03] px-3 py-2 text-xs text-zinc-400">{t(ramHintKey(ram))}</p>
-        </div>
-
-        {/* Java */}
-        <JavaCard gameSettings={gameSettings} />
-
-        {/* Oyun: çözünürlük, JVM argümanları, izolasyon */}
-        <GameCard gameSettings={gameSettings} />
-
-        {/* Sürüm listesi filtreleri */}
-        <div className="glass rounded-2xl p-6">
-          <SectionTitle icon={Layers} title={t('settings.versionList.title')} subtitle={t('settings.versionList.subtitle')} />
-          <div className="mt-5 space-y-4">
-            <ToggleRow
-              label={t('settings.versionList.snapshots')}
-              hint={t('settings.versionList.snapshotsHint')}
-              checked={settings.showSnapshots}
-              onChange={(v) => update({ showSnapshots: v })}
-            />
-            <ToggleRow
-              label={t('settings.versionList.old')}
-              hint={t('settings.versionList.oldHint')}
-              checked={settings.showOldVersions}
-              onChange={(v) => update({ showOldVersions: v })}
-            />
-          </div>
-        </div>
-
-        {/* Launcher davranışı, konsol, düşük güç */}
-        <LauncherCard gameSettings={gameSettings} />
-
-        {/* Dosyaları doğrula / onar */}
-        <RepairCard version={version} game={game} />
-
-        {/* Canlı arka plan */}
-        <BackgroundCard background={background} effects={backgroundEffects} />
       </div>
     </section>
   );
@@ -310,11 +465,11 @@ function BackgroundEffects({ effects }) {
   );
 }
 
-function EffectSlider({ id, label, valueText, range, value, onChange }) {
+function EffectSlider({ id, label, valueText, range, value, onChange, disabled = false, onRelease }) {
   const fill = ((value - range.min) / (range.max - range.min)) * 100;
 
   return (
-    <div>
+    <div className={disabled ? 'opacity-50' : undefined}>
       <div className="mb-2.5 flex items-baseline justify-between">
         <label htmlFor={id} className="text-sm font-medium text-zinc-200">
           {label}
@@ -330,9 +485,13 @@ function EffectSlider({ id, label, valueText, range, value, onChange }) {
         max={range.max}
         step={range.step}
         value={value}
+        disabled={disabled}
         onChange={(e) => onChange(Number(e.target.value))}
+        // Bırakınca (fare ya da klavye okları) tek bir önizleme tetiklenir, sürüklerken değil
+        onPointerUp={onRelease}
+        onKeyUp={onRelease && ((e) => e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End' ? onRelease() : undefined)}
         aria-valuetext={valueText}
-        className="haku-range haku-range-sky"
+        className="haku-range haku-range-sky disabled:cursor-not-allowed"
         style={{ '--fill': `${fill}%` }}
       />
     </div>
@@ -340,13 +499,6 @@ function EffectSlider({ id, label, valueText, range, value, onChange }) {
 }
 
 const gameApi = () => window.haku?.game;
-
-const INPUT_CLASS =
-  'w-full rounded-xl border border-white/10 bg-zinc-950/60 px-4 py-2.5 text-sm font-medium text-zinc-100 placeholder:text-zinc-600 focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/15 focus:outline-none';
-const SECONDARY_BUTTON =
-  'flex items-center gap-2 rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-zinc-300 transition-colors hover:border-cyan-400/40 hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-white/10 disabled:hover:text-zinc-300';
-const PRIMARY_BUTTON =
-  'flex items-center gap-2 rounded-lg bg-cyan-400 px-4 py-2 text-xs font-bold text-zinc-950 transition-colors hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-50';
 
 function JavaCard({ gameSettings }) {
   const { t } = useLanguage();
@@ -627,6 +779,57 @@ function LauncherCard({ gameSettings }) {
           onChange={(v) => update({ lowPowerMode: v })}
         />
       </div>
+
+      <SoundSettings settings={settings} update={update} />
+    </div>
+  );
+}
+
+const SOUND_VOLUME = { min: 0, max: 100, step: 1 };
+
+/** Arayüz sesleri: aç/kapa, seviye (bırakınca önizleme) ve deneme butonu */
+function SoundSettings({ settings, update }) {
+  const { t } = useLanguage();
+  const on = settings.uiSounds;
+  const volume = settings.uiSoundVolume;
+
+  return (
+    <div className="mt-5 space-y-4 border-t border-white/5 pt-5">
+      <h4 className="flex items-center gap-2 text-xs font-semibold tracking-widest text-zinc-400 uppercase">
+        <Volume2 className="size-3.5 text-sky-400" />
+        {t('settings.launcher.sounds.title')}
+      </h4>
+      <ToggleRow
+        label={t('settings.launcher.sounds.toggle')}
+        hint={t('settings.launcher.sounds.toggleHint')}
+        checked={on}
+        onChange={(v) => {
+          // Motoru hemen güncelle: kapatırken anahtar sesi çıkmasın, açarken çalsın
+          configureSfx({ enabled: v, volume });
+          update({ uiSounds: v });
+        }}
+      />
+      <div className="flex items-end gap-3">
+        <div className="min-w-0 flex-1">
+          <EffectSlider
+            id="ui-sound-volume"
+            label={t('settings.launcher.sounds.volume')}
+            valueText={t('settings.launcher.sounds.volumeValue', { value: volume })}
+            range={SOUND_VOLUME}
+            value={volume}
+            disabled={!on}
+            onChange={(v) => {
+              configureSfx({ volume: v });
+              update({ uiSoundVolume: v });
+            }}
+            onRelease={playNav}
+          />
+        </div>
+        <button type="button" onClick={playLaunch} disabled={!on || volume <= 0} className={`${SECONDARY_BUTTON} shrink-0`}>
+          <Play className="size-3.5" />
+          {t('settings.launcher.sounds.test')}
+        </button>
+      </div>
     </div>
   );
 }
@@ -692,48 +895,6 @@ function RepairCard({ version, game }) {
           {message.text}
         </p>
       )}
-    </div>
-  );
-}
-
-/** Etiket + açıklama + açma/kapama anahtarı */
-function ToggleRow({ label, hint, checked, onChange }) {
-  return (
-    <div className="flex items-center justify-between gap-4">
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-zinc-200">{label}</p>
-        {hint && <p className="mt-0.5 text-xs text-zinc-500">{hint}</p>}
-      </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        onClick={() => onChange(!checked)}
-        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-          checked ? 'bg-cyan-400 shadow-[0_0_14px_rgb(34_211_238/0.4)]' : 'bg-white/10'
-        }`}
-      >
-        <span
-          className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-zinc-50 shadow transition-transform duration-200 ${
-            checked ? 'translate-x-5' : ''
-          }`}
-        />
-      </button>
-    </div>
-  );
-}
-
-function SectionTitle({ icon: Icon, title, subtitle }) {
-  return (
-    <div className="flex items-center gap-3">
-      <span className="flex size-10 items-center justify-center rounded-xl bg-cyan-400/10 text-cyan-300">
-        <Icon className="size-5" />
-      </span>
-      <div>
-        <h3 className="text-sm font-semibold text-zinc-100">{title}</h3>
-        <p className="text-xs text-zinc-500">{subtitle}</p>
-      </div>
     </div>
   );
 }

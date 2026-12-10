@@ -6,8 +6,9 @@ const { Readable } = require('node:stream');
 /**
  * haku-media:// — webSecurity'yi kapatmadan yerel videoları sunan özel protokol.
  *
- * Yalnızca userData/backgrounds klasöründeki dosyalar sunulur:
- *   haku-media://background/<dosya-adı>
+ * Yalnızca şu dosyalar sunulur:
+ *   haku-media://background/<dosya-adı>            → userData/backgrounds
+ *   haku-media://screenshot/<kapsam>/<dosya-adı>   → oyun klasörlerindeki screenshots (game/screenshots.js)
  * Video ileri sarma ve döngü için HTTP Range (206) istekleri desteklenir.
  */
 const MEDIA_SCHEME = 'haku-media';
@@ -38,6 +39,11 @@ const notFound = () => new Response('Not found', { status: 404 });
 
 async function serveMedia(request) {
   const url = new URL(request.url);
+  if (url.host === 'screenshot') {
+    // Oyun modülleri yalnızca ilk ekran görüntüsü isteğinde yüklenir
+    const { serveScreenshot } = require('./game/screenshots');
+    return (await serveScreenshot(url)) ?? notFound();
+  }
   if (url.host !== 'background') return notFound();
 
   const name = decodeURIComponent(url.pathname.replace(/^\/+/, ''));

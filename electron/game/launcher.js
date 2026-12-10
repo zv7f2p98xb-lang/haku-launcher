@@ -4,10 +4,16 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { Client, Authenticator } = require('minecraft-launcher-core');
+const { getLaunchAuth, listAccounts } = require('./accounts');
+const { getServer, updateServer, parseAddress, formatAddress } = require('./servers');
+const { analyzeCrash } = require('./crash');
+const { startSession } = require('./playtime');
+const { scopeForLaunch } = require('./instances');
 const Handler = require('minecraft-launcher-core/components/handler');
 
 const {
   getGameSettings,
+  getSettingsForUi,
   updateGameSettings,
   validateUsername,
   parseJvmArgs,
@@ -24,6 +30,8 @@ const {
   readJson,
 } = require('./versions');
 const { resolveJava, findJavaInstallations, probeJava, adoptiumUrl } = require('./java');
+const { getProfile, profileDir, updateProfile, isProfileBusy } = require('./profiles');
+const { installLoader, isLoaderInstalled, installerPath, installerVersionId } = require('./loaders');
 
 // ---------------------------------------------------------------------------
 // MCLC düzeltmeleri
@@ -59,6 +67,14 @@ Handler.prototype.getNatives = async function getNatives() {
   }
 };
 
+// MCLC, Forge'un "modern" olup olmadığını 1.x numarasından anlıyor; 26.x gibi yeni numaralar
+// yanlışlıkla eski Forge sayılıyordu. 1. ile başlamayan her sürüm moderndir.
+const originalIsModernForge = Handler.prototype.isModernForge;
+Handler.prototype.isModernForge = function isModernForge(json) {
+  if (json?.inheritsFrom && !String(json.inheritsFrom).startsWith('1.')) return true;
+  return originalIsModernForge.call(this, json);
+};
+
 class HakuClient extends Client {
   // MCLC spawn hatasını ('error' olayı) dinlemiyor; dinlenmeyen 'error' main süreci çökertir.
   startMinecraft(args) {
@@ -87,9 +103,13 @@ let getWindow = () => null;
  * phase: idle | preparing | verifying | downloading | launching | running
  * action: launch | repair | null
  */
-const state = { phase: 'idle', action: null, versionId: null };
+const state = { phase: 'idle', action: null, versionId: null, profileId: null };
 /** @type {import('node:child_process').ChildProcess | null} */
 let gameProcess = null;
+// Açık oyunun klasörü (dünya yedeklemesi bu klasörde oyun açıkken engellenir)
+let runningScope = null;
+// Son çökmenin analizi (arayüz yeniden yüklense de kaybolmasın)
+let lastCrash = null;
 
 function send(channel, payload) {
   const win = getWindow();
@@ -104,7 +124,7 @@ function setPhase(phase, extra = {}) {
 
 function setIdle() {
   flushProgress();
-  setPhase('idle', { action: null, versionId: null });
+  setPhase('idle', { action: null, versionId: null, profileId: null });
 }
 
 // --- İlerleme: MCLC saniyede binlerce olay atabiliyor, 10/sn ile sınırlanır ---
@@ -119,7 +139,7 @@ function flushProgress() {
   pendingProgress = null;
 }
 
-/** stage: versionJson | java | verify | jar | natives | libraries | assetIndex | assets | assetsCopy | launching */
+/** stage: versionJson | java | loader | verify | jar | natives | libraries | assetIndex | assets | assetsCopy | launching */
 function progress(stage, current = 0, total = 0) {
   const percent = total > 0 ? Math.min(100, Math.floor((current / total) * 100)) : null;
   pendingProgress = { stage, current, total, percent };
@@ -317,8 +337,12 @@ function restoreWindow() {
   win.focus();
 }
 
-function attachGameProcess(proc, client, settings, versionId) {
+function attachGameProcess(proc, client, settings, versionId, profileId, gameDir, scope) {
   gameProcess = proc;
+  runningScope = scope;
+  lastCrash = null;
+  // Oynama süresi: profil varsa profile, yoksa sürüme yazılır
+  const session = startSession({ profileId, versionId }, (playtime) => send('playtime:update', playtime));
   setPhase('running');
   log('info', `[Haku]: Minecraft ${versionId} started (PID ${proc.pid ?? '?'}).`);
 
@@ -340,12 +364,26 @@ function attachGameProcess(proc, client, settings, versionId) {
     exited = true;
     clearTimeout(fallback);
     gameProcess = null;
+    runningScope = null;
+    const { ms } = session.stop();
     const crashed = code !== 0;
     log(crashed ? 'error' : 'info', `[Haku]: Minecraft exited (exit code ${code}).`);
     flushLogs();
     if (windowChanged || crashed) restoreWindow();
-    send('game:exit', { versionId, code, crashed });
+    send('game:exit', { versionId, profileId, scope, code, crashed, playedMs: ms });
     setIdle();
+
+    if (crashed) {
+      // Bu oturumun logları (tampon taştıysa elde kalanlar) + crash-reports + hs_err
+      const logs = logBuffer.filter((entry) => entry.time >= session.startedAt);
+      analyzeCrash({ gameDir, startedAt: session.startedAt, logs, code })
+        .then((analysis) => {
+          lastCrash = { ...analysis, versionId, profileId, scope };
+          log('info', `[Haku]: Crash analysis: ${analysis.reason}`);
+          send('game:crashAnalysis', lastCrash);
+        })
+        .catch((err) => log('error', `[Haku]: Crash analysis failed: ${err.message}`));
+    }
   };
 
   proc.once('close', onExit);
@@ -355,13 +393,105 @@ function attachGameProcess(proc, client, settings, versionId) {
   });
 }
 
-async function launchGame(versionId) {
+/** Java'yı bulur; uygun değilse { error: 'java' } sonucu döner. */
+async function pickJava(settings, mcVersion, json) {
+  progress('java');
+  const required = requiredJavaMajor(mcVersion, json);
+  const java = await resolveJava(settings.javaPath, required);
+  if (!java.ok) {
+    log('error', `[Haku]: No suitable Java found (requires Java ${required}+, reason: ${java.reason}).`);
+    return { error: 'java', java };
+  }
+  log('info', `[Haku]: Using Java ${java.java.version}: ${java.java.path}`);
+  return { java };
+}
+
+function baseOptions(root, settings, java, json, mcVersion) {
+  const customArgs = parseJvmArgs(settings.jvmArgs);
+  return {
+    root,
+    version: { number: mcVersion, type: json.type ?? 'release' },
+    memory: { max: `${settings.ramMb}M`, min: '1024M' },
+    javaPath: java.java.path,
+    window: { ...settings.resolution },
+    ...(customArgs.length ? { customArgs } : {}),
+    overrides: { maxSockets: 8 },
+  };
+}
+
+/** MCLC'yi çalıştırır ve oyun sürecini izlemeye alır. */
+/** Etkin hesap Microsoft ise oturumu (gerekirse yenileyerek), değilse offline kullanıcıyı verir */
+async function resolveAuth(settings) {
+  const msAuth = await getLaunchAuth();
+  if (msAuth) {
+    log('info', `[Haku]: Signing in as ${msAuth.name} (Microsoft)`);
+    return msAuth;
+  }
+  return Authenticator.getAuth(settings.username);
+}
+
+/** Hesap kontrolü: Microsoft hesabı etkinse offline kullanıcı adı gerekmez */
+function accountError(settings) {
+  if (listAccounts().active !== 'offline') return null;
+  const usernameError = validateUsername(settings.username);
+  return usernameError ? { error: 'invalidUsername', detail: usernameError } : null;
+}
+
+// Quick Play (doğrudan sunucuya bağlanma) 23w14a / 1.20'de geldi; öncesinde --server/--port
+function supportsQuickPlay(mcVersion) {
+  const m = /^(\d+)\.(\d+)/.exec(mcVersion);
+  if (!m) return /^\d{2}w\d{2}[a-z]$/.test(mcVersion) && mcVersion >= '23w14a';
+  const [major, minor] = [Number(m[1]), Number(m[2])];
+  return major > 1 || minor >= 20;
+}
+
+/** launch seçeneklerindeki sunucu kimliğinden MCLC quickPlay alanını üretir */
+function quickPlayFor(serverId, mcVersion) {
+  if (serverId == null) return null;
+  const server = getServer(serverId);
+  const parsed = parseAddress(server.address);
+  if (supportsQuickPlay(mcVersion)) return { server, quickPlay: { type: 'multiplayer', identifier: formatAddress(parsed) } };
+  // Eski sürümler: --server <host> --port <port>
+  return { server, quickPlay: { type: 'legacy', identifier: `${parsed.host}:${parsed.port ?? 25565}` } };
+}
+
+async function runClient(options, settings, versionId, profileId, join = null) {
+  options.authorization = await resolveAuth(settings);
+  if (join) {
+    options.quickPlay = join.quickPlay;
+    log('info', `[Haku]: Joining ${join.server.name} (${join.server.address})`);
+    updateServer(join.server.id, { lastJoined: Date.now() });
+  }
+  setPhase('downloading');
+  const client = new HakuClient();
+  const lastFailure = wireClient(client);
+  const proc = await client.launch(options);
+  flushProgress();
+
+  if (!proc) {
+    setIdle();
+    return { error: 'launchFailed', detail: lastFailure() };
+  }
+  const gameDir = options.overrides.gameDirectory ?? options.root;
+  const scope = scopeForLaunch({ profileId, versionId, isolated: Boolean(options.overrides.gameDirectory) && !profileId });
+  attachGameProcess(proc, client, settings, versionId, profileId, gameDir, scope);
+  return { ok: true };
+}
+
+/** Sürüm seçiciden doğrudan (profilsiz, vanilla) başlatma */
+async function launchGame(versionId, { serverId = null } = {}) {
   const blocked = precheck(versionId);
   if (blocked) return blocked;
 
   const settings = getGameSettings();
-  const usernameError = validateUsername(settings.username);
-  if (usernameError) return { error: 'invalidUsername', detail: usernameError };
+  const authBlocked = accountError(settings);
+  if (authBlocked) return authBlocked;
+  let join;
+  try {
+    join = quickPlayFor(serverId, versionId);
+  } catch (err) {
+    return toErrorResult(err);
+  }
 
   const root = gameRoot();
   log('info', `[Haku]: ─── Launching ${versionId} ───`);
@@ -370,44 +500,88 @@ async function launchGame(versionId) {
   try {
     progress('versionJson');
     const json = await ensureVersionJson(root, versionId);
-
-    progress('java');
-    const required = requiredJavaMajor(versionId, json);
-    const java = await resolveJava(settings.javaPath, required);
-    if (!java.ok) {
-      log('error', `[Haku]: No suitable Java found (requires Java ${required}+, reason: ${java.reason}).`);
+    // Java sorununda ayrıntı (java: { reason, required, java }) arayüzdeki karta aynen gitmeli
+    const { java, error } = await pickJava(settings, versionId, json);
+    if (error) {
       setIdle();
-      return { error: 'java', java };
+      return { error, java };
     }
-    log('info', `[Haku]: Using Java ${java.java.version}: ${java.java.path}`);
 
-    const customArgs = parseJvmArgs(settings.jvmArgs);
-    const options = {
-      root,
-      version: { number: versionId, type: json.type ?? 'release' },
-      authorization: await Authenticator.getAuth(settings.username),
-      memory: { max: `${settings.ramMb}M`, min: '1024M' },
-      javaPath: java.java.path,
-      window: { ...settings.resolution },
-      ...(customArgs.length ? { customArgs } : {}),
-      overrides: {
-        maxSockets: 8,
-        ...(settings.isolateVersions ? { gameDirectory: path.join(root, 'instances', versionId) } : {}),
-      },
-    };
+    const options = baseOptions(root, settings, java, json, versionId);
+    if (settings.isolateVersions) options.overrides.gameDirectory = path.join(root, 'instances', versionId);
+    return await runClient(options, settings, versionId, null, join);
+  } catch (err) {
+    setIdle();
+    return toErrorResult(err);
+  }
+}
 
-    setPhase('downloading');
-    const client = new HakuClient();
-    const lastFailure = wireClient(client);
-    const proc = await client.launch(options);
-    flushProgress();
+/** Profili (vanilla / Fabric / Quilt / Forge / NeoForge) kendi oyun klasöründe başlatır. */
+async function launchProfile(profileId, { serverId = null } = {}) {
+  if (state.phase !== 'idle') return { error: 'busy' };
+  const profile = getProfile(profileId);
+  if (isProfileBusy(profileId)) return { error: 'profileBusy' };
 
-    if (!proc) {
+  const settings = getGameSettings();
+  const authBlocked = accountError(settings);
+  if (authBlocked) return authBlocked;
+  let join;
+  try {
+    join = quickPlayFor(serverId, profile.mcVersion);
+  } catch (err) {
+    return toErrorResult(err);
+  }
+
+  const root = gameRoot();
+  const mc = profile.mcVersion;
+  const loaderLabel = profile.loader === 'vanilla' ? '' : ` + ${profile.loader} ${profile.loaderVersion}`;
+  log('info', `[Haku]: ─── Launching profile "${profile.name}" (${mc}${loaderLabel}) ───`);
+  setPhase('preparing', { action: 'launch', versionId: mc, profileId });
+
+  try {
+    progress('versionJson');
+    const json = await ensureVersionJson(root, mc);
+    // Java sorununda ayrıntı (java: { reason, required, java }) arayüzdeki karta aynen gitmeli
+    const { java, error } = await pickJava(settings, mc, json);
+    if (error) {
       setIdle();
-      return { error: 'launchFailed', detail: lastFailure() };
+      return { error, java };
     }
-    attachGameProcess(proc, client, settings, versionId);
-    return { ok: true };
+
+    // Loader dosyaları silinmişse (ya da profil başka bilgisayardan geldiyse) yeniden kur
+    let current = profile;
+    if (!(await isLoaderInstalled(root, profile))) {
+      progress('loader');
+      log('info', `[Haku]: Installing ${profile.loader} ${profile.loaderVersion}…`);
+      const installed = await installLoader(root, profile.loader, mc, profile.loaderVersion, {
+        onProgress: (received, total) => progress('loader', received, total),
+      });
+      if (installed.versionId && (profile.loader === 'fabric' || profile.loader === 'quilt')) {
+        current = updateProfile(profileId, { versionId: installed.versionId });
+      }
+    }
+
+    const options = baseOptions(root, settings, java, json, mc);
+    options.overrides.gameDirectory = profileDir(profileId);
+    await fsp.mkdir(options.overrides.gameDirectory, { recursive: true });
+
+    if (current.loader === 'fabric' || current.loader === 'quilt') {
+      options.version.custom = current.versionId;
+      // MCLC özel sürümde vanilla JSON'u yanlış klasörde arıyor; doğru dosyayı gösteriyoruz
+      options.overrides.versionJson = versionJsonPath(root, mc);
+    } else if (current.loader === 'forge' || current.loader === 'neoforge') {
+      const installer = installerPath(root, current.loader, current.loaderVersion);
+      options.forge = installer;
+      options.overrides.url = { mavenForge: 'https://maven.minecraftforge.net/' };
+      // MCLC ürettiği Forge JSON'unu yalnızca Minecraft sürümüne göre saklıyor; aynı sürümde
+      // farklı bir Forge/NeoForge kullanan profil eski JSON'u almasın
+      const cached = path.join(root, 'forge', mc, 'version.json');
+      const cachedJson = await readJson(cached);
+      if (cachedJson && cachedJson.id !== installerVersionId(installer)) await fsp.rm(cached, { force: true });
+    }
+
+    updateProfile(profileId, { lastPlayed: Date.now() });
+    return await runClient(options, settings, mc, profileId, join);
   } catch (err) {
     setIdle();
     return toErrorResult(err);
@@ -493,7 +667,7 @@ function registerGameIpc(trustedWindow, windowGetter) {
     }
   };
 
-  ipcMain.handle('game:getSettings', guard(() => ({ settings: getGameSettings(), gameDir: gameRoot() })));
+  ipcMain.handle('game:getSettings', guard(() => ({ ...getSettingsForUi(), gameDir: gameRoot() })));
   ipcMain.handle('game:updateSettings', guard((partial) => ({ settings: updateGameSettings(partial) })));
 
   ipcMain.handle(
@@ -536,6 +710,7 @@ function registerGameIpc(trustedWindow, windowGetter) {
   );
 
   ipcMain.handle('game:launch', guard(launchGame));
+  ipcMain.handle('game:launchProfile', guard(launchProfile));
   ipcMain.handle('game:repair', guard(repairGame));
 
   ipcMain.handle('game:getState', guard(() => ({ ...state, running: state.phase === 'running', busy: state.phase !== 'idle' })));
@@ -549,4 +724,8 @@ function registerGameIpc(trustedWindow, windowGetter) {
   );
 }
 
-module.exports = { registerGameIpc, launchGame, repairGame, checkJavaFor };
+/** İçerik işlemleri (mod kaldırma, profil silme) bu profilin oyunu açıkken yapılmasın diye */
+const getGameState = () => ({ ...state, scope: runningScope });
+const getLastCrash = () => lastCrash;
+
+module.exports = { getLastCrash, supportsQuickPlay, registerGameIpc, launchGame, launchProfile, repairGame, checkJavaFor, getGameState };
