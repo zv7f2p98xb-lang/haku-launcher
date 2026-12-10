@@ -83,7 +83,7 @@
   sürüm varsa yalnızca "Restart and update". Test (1.1.1/1.1.2 kopyalarıyla): bağlantı kopup gelince kontrol, indirme,
   pencere, Later, kapanışta kurulum yok, yeniden açılışta tekrar sorma. "Update now" gerçek kurulumla denenmedi
   (kurulu Haku'yu kapatırdı; aynı quitAndInstall yolu 1.1.1→1.1.2'de kullanıcıda çalıştı).
-- **Yapıldı (commit edilmedi): arkadaşlar arası mesajlaşma.** `supabase/messages.sql` (kullanıcı çalıştırdı): `messages`
+- **Yapıldı (v1.1.4'te yayınlandı): arkadaşlar arası mesajlaşma.** `supabase/messages.sql` (kullanıcı çalıştırdı): `messages`
   tablosu; RLS: yalnızca gönderen/alıcı okur, yalnızca kabul edilmiş arkadaşa ve yalnızca kendi adına gönderilir
   (arkadaşlık kontrolü politikanın içinde; `are_friends` herkese "X ile Y arkadaş mı" sorgulattığı için kaldırıldı);
   UPDATE/DELETE yok; tetikleyici zamanı sunucuda koyar ve gönderen başına dakikada 30 mesaj sınırı uygular
@@ -211,3 +211,4 @@
 - 2026-12-10: v1.1.1 yayınlandı (Faz 2). Yayın betiği düzeltildi: git/gh kabuksuz, npm/npx kabukla (boşluklu argümanlar).
 - 2026-12-10: v1.1.2 yayınlandı (profil fotoğrafı).
 - 2026-12-10: v1.1.3 yayınlandı (otomatik güncelleme + kurulum onayı).
+- 2026-12-10: v1.1.4 yayınlandı (arkadaşlar arası mesajlaşma).
