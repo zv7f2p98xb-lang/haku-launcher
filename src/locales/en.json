@@ -700,7 +700,7 @@
   },
   "friends": {
     "title": "Friends",
-    "subtitle": "Add friends and message them with your Haku account.",
+    "subtitle": "Meet up with your friends.",
     "badgeAria": "{{count}} new (friend requests and messages)",
     "notConfigured": {
       "title": "Friends aren't available",
