@@ -215,7 +215,7 @@
 - 2026-12-10: Ölçeklenme konuşuldu, kullanıcı kararıyla ERTELENDİ. Zamanı gelince: kendi SMTP (Supabase yerleşik
   e-postası çok kısıtlı), ücretli plan, yoklama → realtime (şu an 15 sn özet / 4 sn sohbet / 60 sn arkadaş listesi),
   güncellemeler için CDN.
-- Commit edilmedi: Friends alt başlığı "Meet up with your friends." oldu (en.json).
-- Commit edilmedi: indirme sayfası `docs/` (index.html + icon.png + fonts/). Tek dosya, bağımlılık yok; açılışta GitHub
+- Commit edildi (uygulamaya bir sonraki sürümle girecek): Friends alt başlığı "Meet up with your friends." oldu (en.json).
+- YAYINDA: indirme sayfası `docs/` (index.html + icon.png + fonts/). Tek dosya, bağımlılık yok; açılışta GitHub
   API'den son sürümü alıp butonu doğrudan .exe'ye bağlar (olmazsa releases/latest). GitHub Pages'te main → /docs
-  ile yayınlanacak: https://zv7f2p98xb-lang.github.io/haku-launcher/ (yayın kullanıcı onayı bekliyor).
+  ile yayınlanacak: https://zv7f2p98xb-lang.github.io/haku-launcher/ (2026-12-10 açıldı, canlıda doğrulandı).
