@@ -9,8 +9,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
-const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: root, stdio: 'inherit', shell: process.platform === 'win32', ...opts });
-const out = (cmd, args) => execFileSync(cmd, args, { cwd: root, encoding: 'utf8', shell: process.platform === 'win32' }).trim();
+// Windows'ta .cmd dosyaları (npm, npx) yalnızca kabukla çalışır; onların argümanlarında boşluk yok.
+// git ve gh ise kabuksuz çalıştırılır: boşluklu argümanlar (notlar, başlık, yol) doğru aktarılır.
+const isWin = process.platform === 'win32';
+const run = (cmd, args) => execFileSync(cmd, args, { cwd: root, stdio: 'inherit' });
+const runShell = (cmd, args) => execFileSync(cmd, args, { cwd: root, stdio: 'inherit', shell: isWin });
+const out = (cmd, args) => execFileSync(cmd, args, { cwd: root, encoding: 'utf8' }).trim();
 
 const ghPaths = ['gh', 'C:\\Program Files\\GitHub CLI\\gh.exe'];
 const gh = ghPaths.find((p) => {
@@ -35,14 +39,18 @@ if (out('git', ['status', '--porcelain'])) {
 }
 
 // 1) Sürümü artır (git etiketi gh release ile oluşur)
-run('npm', ['version', bump, '--no-git-tag-version']);
+if (!/^(patch|minor|major|\d+\.\d+\.\d+)$/.test(bump)) {
+  console.error(`Geçersiz sürüm: ${bump} (patch | minor | major | 1.2.3)`);
+  process.exit(1);
+}
+runShell('npm', ['version', bump, '--no-git-tag-version']);
 const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const tag = `v${version}`;
 console.log(`\n>> Haku ${version} derleniyor…\n`);
 
 // 2) Kurulum dosyasını derle (yayınlamayı electron-builder'a bırakmıyoruz)
-run('npx', ['vite', 'build']);
-run('npx', ['electron-builder', '--win', '--publish', 'never']);
+runShell('npx', ['vite', 'build']);
+runShell('npx', ['electron-builder', '--win', '--publish', 'never']);
 
 const releaseDir = path.join(root, 'release');
 const exe = `Haku-Launcher-Setup-${version}.exe`;
