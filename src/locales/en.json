@@ -18,7 +18,8 @@
     "versions": "Versions",
     "settings": "Settings",
     "profiles": "Profiles",
-    "library": "Library"
+    "library": "Library",
+    "friends": "Friends"
   },
   "common": {
     "minecraftVersion": "Minecraft {{version}}",
@@ -691,6 +692,88 @@
       "body": "Restart now, or it installs the next time you close Haku.",
       "bodyBusy": "It installs after you close Minecraft and Haku.",
       "later": "Later"
+    }
+  },
+  "friends": {
+    "title": "Friends",
+    "subtitle": "Add friends with your Haku account.",
+    "badgeAria": "{{count}} pending friend requests",
+    "notConfigured": {
+      "title": "Friends aren't available",
+      "body": "Social service is not configured."
+    },
+    "offline": {
+      "title": "You're offline",
+      "body": "Couldn't reach the Haku service. Your session is kept; try again when you're back online.",
+      "retry": "Try again"
+    },
+    "auth": {
+      "note": "Your Haku account is separate from your Minecraft account. Use it to add friends and share modpacks.",
+      "signInTab": "Sign In",
+      "signUpTab": "Create Account",
+      "username": "Username",
+      "usernamePlaceholder": "letters, numbers, _",
+      "email": "Email",
+      "password": "Password",
+      "passwordHint": "At least {{min}} characters",
+      "signIn": "Sign in",
+      "create": "Create Haku Account",
+      "usernameRules": "3–20 letters, numbers or _",
+      "checking": "Checking…",
+      "available": "Available",
+      "taken": "Already taken",
+      "checkFailed": "Couldn't check",
+      "confirmEmail": "Account created. Confirm the link we sent to {{email}}, then sign in."
+    },
+    "profile": {
+      "badge": "Haku account",
+      "refresh": "Refresh",
+      "signOut": "Sign out"
+    },
+    "add": {
+      "title": "Add a friend",
+      "placeholder": "Enter username...",
+      "button": "Add friend",
+      "sent": "Friend request sent to @{{username}}."
+    },
+    "incoming": {
+      "title": "Incoming Requests",
+      "accept": "Accept",
+      "decline": "Decline"
+    },
+    "list": {
+      "title": "Friends",
+      "empty": "No friends yet. Add someone by their Haku username.",
+      "since": "Friends since {{date}}",
+      "remove": "Remove",
+      "confirmRemove": "Click to confirm"
+    },
+    "outgoing": {
+      "title": "Sent Requests",
+      "pending": "Pending",
+      "cancel": "Cancel"
+    },
+    "errors": {
+      "notConfigured": "Social service is not configured.",
+      "notSignedIn": "Your session ended. Sign in again.",
+      "network": "Couldn't reach the Haku service. Check your internet connection.",
+      "invalidUsername": "Usernames are 3–20 characters: letters, numbers and underscores.",
+      "invalidEmail": "Enter a valid email address.",
+      "invalidPassword": "Passwords must be 6–72 characters.",
+      "invalidInput": "Invalid request.",
+      "usernameTaken": "That username is already taken.",
+      "emailTaken": "An account with this email already exists.",
+      "invalidCredentials": "Wrong email or password.",
+      "emailNotConfirmed": "Confirm your email address first, then sign in.",
+      "rateLimit": "Too many attempts. Wait a moment and try again.",
+      "userNotFound": "User not found.",
+      "cannotAddSelf": "You cannot add yourself.",
+      "alreadyFriends": "Already friends.",
+      "requestPending": "Request already pending.",
+      "incomingPending": "This user already sent you a request. Accept it in Incoming Requests.",
+      "requestNotFound": "This request no longer exists.",
+      "unauthorized": "Request blocked.",
+      "unknown": "Something went wrong. Try again."
     }
   }
 }

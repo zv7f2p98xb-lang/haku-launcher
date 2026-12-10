@@ -1,4 +1,4 @@
-import { Boxes, House, Images, Layers, Settings, TerminalSquare } from 'lucide-react';
+import { Boxes, House, Images, Layers, Settings, TerminalSquare, Users } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext.jsx';
 import { playNav } from '../audio/sfx.js';
 
@@ -12,10 +12,11 @@ export const TABS = [
   { id: 'versions', icon: Layers },
   { id: 'profiles', icon: Boxes },
   { id: 'library', icon: Images },
+  { id: 'friends', icon: Users },
   { id: 'settings', icon: Settings },
 ];
 
-export default function Sidebar({ active, onChange, consoleOpen, onToggleConsole, gameActive }) {
+export default function Sidebar({ active, onChange, consoleOpen, onToggleConsole, gameActive, friendRequests = 0 }) {
   const { t } = useLanguage();
   const consoleLabel = t('console.toggle');
 
@@ -25,6 +26,8 @@ export default function Sidebar({ active, onChange, consoleOpen, onToggleConsole
         {TABS.map(({ id, icon: Icon }) => {
           const isActive = active === id;
           const label = t(`nav.${id}`);
+          // Bekleyen gelen arkadaşlık isteği sayısı
+          const badge = id === 'friends' && friendRequests > 0 ? friendRequests : 0;
           return (
             <li key={id} className="group relative">
               {/* Aktif sekme göstergesi */}
@@ -35,19 +38,24 @@ export default function Sidebar({ active, onChange, consoleOpen, onToggleConsole
               />
               <button
                 type="button"
-                aria-label={label}
+                aria-label={badge ? `${label}, ${t('friends.badgeAria', { count: badge })}` : label}
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => {
                   if (!isActive) playNav();
                   onChange(id);
                 }}
-                className={`flex size-11 items-center justify-center rounded-xl transition-all duration-200 ${
+                className={`relative flex size-11 items-center justify-center rounded-xl transition-all duration-200 ${
                   isActive
                     ? 'bg-cyan-400/15 text-cyan-300 ring-1 ring-cyan-400/30'
                     : 'text-zinc-500 hover:bg-white/5 hover:text-zinc-200'
                 }`}
               >
                 <Icon className="size-5" strokeWidth={isActive ? 2.25 : 1.75} />
+                {badge > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-cyan-400 px-1 text-[10px] font-bold text-zinc-950 tabular-nums shadow-[0_0_10px_rgb(34_211_238/0.7)] ring-2 ring-zinc-950">
+                    {badge > 9 ? '9+' : badge}
+                  </span>
+                )}
               </button>
 
               {/* Üzerine gelince etiket */}

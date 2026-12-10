@@ -170,4 +170,20 @@ contextBridge.exposeInMainWorld('haku', {
     install: () => ipcRenderer.invoke('updates:install'),
     onStatus: subscribe('updates:status'),
   },
+  /**
+   * Haku hesabı ve arkadaşlar. Hatalar { error, message } döner.
+   * getSession → { user: { id, email, username } | null, configured, offline? }
+   */
+  social: {
+    getSession: () => ipcRenderer.invoke('social:getSession'),
+    checkUsername: (username) => ipcRenderer.invoke('social:checkUsername', username),
+    signUp: (form) => ipcRenderer.invoke('social:signUp', form),
+    signIn: (form) => ipcRenderer.invoke('social:signIn', form),
+    signOut: () => ipcRenderer.invoke('social:signOut'),
+    /** { friends, incoming, outgoing }: [{ id, userId, username, createdAt, updatedAt }] */
+    listFriends: () => ipcRenderer.invoke('social:listFriends'),
+    sendFriendRequest: (username) => ipcRenderer.invoke('social:sendFriendRequest', username),
+    acceptRequest: (friendshipId) => ipcRenderer.invoke('social:acceptRequest', friendshipId),
+    removeFriendship: (friendshipId) => ipcRenderer.invoke('social:removeFriendship', friendshipId),
+  },
 });

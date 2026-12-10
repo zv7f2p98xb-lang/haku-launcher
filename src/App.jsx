@@ -11,6 +11,8 @@ import { useUpdates } from './hooks/useUpdates.js';
 import { configureSfx, playError, playLaunch, playSuccess } from './audio/sfx.js';
 import ProfilesView from './views/ProfilesView.jsx';
 import LibraryView from './views/LibraryView.jsx';
+import FriendsView from './views/FriendsView.jsx';
+import { useSocial } from './hooks/useSocial.js';
 import CreateProfileDialog from './components/CreateProfileDialog.jsx';
 import ImportModpackDialog from './components/ImportModpackDialog.jsx';
 import DropOverlay from './components/DropOverlay.jsx';
@@ -54,6 +56,9 @@ export default function App() {
   const { settings } = gameSettings;
   const game = useGame();
   const updates = useUpdates();
+  const social = useSocial();
+  const refreshSocial = social.refresh;
+  const socialSignedIn = Boolean(social.user);
   const versions = useVersions({
     showSnapshots: settings.showSnapshots,
     showOldVersions: settings.showOldVersions,
@@ -83,6 +88,11 @@ export default function App() {
     // İndirme bitti, oyun açılıyor
     if (prev === 'downloading' && game.phase === 'launching') playSuccess();
   }, [game.phase, settings.showConsole, reloadVersions]);
+
+  // Friends sekmesi açılınca güncel listeyi çek
+  useEffect(() => {
+    if (tab === 'friends' && socialSignedIn) refreshSocial();
+  }, [tab, socialSignedIn, refreshSocial]);
 
   // Ses motorunu kayıtlı ayarlarla eşitle
   useEffect(() => {
@@ -213,6 +223,7 @@ export default function App() {
           consoleOpen={consoleOpen}
           onToggleConsole={() => setConsoleOpen((o) => !o)}
           gameActive={game.busy}
+          friendRequests={social.incoming.length}
         />
 
         <main className="relative min-w-0 flex-1 bg-[#090C10]">
@@ -296,6 +307,7 @@ export default function App() {
                 }
               />
             )}
+            {tab === 'friends' && <FriendsView social={social} />}
             {tab === 'settings' && (
               <SettingsView
                 gameSettings={gameSettings}

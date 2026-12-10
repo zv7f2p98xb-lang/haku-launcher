@@ -8,6 +8,7 @@ const { registerAccountIpc } = require('./game/account-ipc');
 const { registerQolIpc } = require('./game/qol-ipc');
 const { isAllowedLoginNavigation } = require('./game/accounts');
 const { registerUpdaterIpc } = require('./updater');
+const { registerSocialIpc } = require('./social');
 
 const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL;
 const isDev = !app.isPackaged && Boolean(DEV_SERVER_URL);
@@ -120,6 +121,8 @@ function registerIpcHandlers() {
   registerQolIpc(trustedWindow, () => mainWindow);
   // Otomatik güncelleme (yalnızca kurulu uygulamada çalışır)
   registerUpdaterIpc(trustedWindow, () => mainWindow);
+  // Haku hesabı ve arkadaşlar (Supabase; istekler yalnızca ana süreçte)
+  registerSocialIpc(trustedWindow);
 }
 
 function hardenSecurity() {

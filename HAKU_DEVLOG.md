@@ -41,6 +41,29 @@
   **Yeni sürüm:** commit et → `npm run release -- patch "notlar"` (sürüm artırır, derler, commit+push, gh release).
   v1.1.0 yayınlandı; 1.0.9 test kopyası 1.1.0'ı bulup indirdi (doğrulandı). Kurulu 1.0.0'da güncelleyici yok →
   1.1.0 bir kez elle kurulmalı. Not: `--dir` derlemesinde `app-update.yml` oluşmaz, test için kopyalanmalı.
+- **Faz 2 Adım 1 yapıldı (commit edilmedi): Haku hesabı + arkadaşlar, ana süreç.** `@supabase/supabase-js` 2.120
+  (dependency). `electron/social/`: `config.js` (env `HAKU_SUPABASE_URL/ANON_KEY` öncelikli; sabitler hâlâ
+  `BURAYA_...` yer tutucusu → `configured:false`, `notConfigured` hatası), `session-store.js` (`haku-social.dat`,
+  safeStorage; şifreleme yoksa yalnızca bellek), `client.js` (persistSession/autoRefresh kapalı, elle yenileme;
+  **Electron 33 = Node 20, yerleşik WebSocket yok → realtime `transport` kapalı sınıfla verildi, yoksa createClient
+  çöküyor**), `index.js` (işlemler + `registerSocialIpc`, hatalar `{ error, message }`). preload `window.haku.social.*`.
+  Electron içinde test edildi (doğrulama, notConfigured, network, notSignedIn, şifreli dosya). Gerçek Supabase ile
+  denenmedi: URL/anahtar verilmedi. Sıradaki: Adım 2 (useSocial, FriendsView, Sidebar, App, en.json) onay bekliyor.
+- **Faz 2 Adım 2 yapıldı (commit edilmedi): Friends arayüzü.** `src/hooks/useSocial.js` (App'te; oturum, 3 liste,
+  60 sn'de bir + pencere odaklanınca + Friends sekmesi açılınca yenileme), `src/views/FriendsView.jsx` (giriş/kayıt
+  sekmeli kart, kullanıcı adı müsaitlik göstergesi 400 ms gecikmeli, profil şeridi, arkadaş ekle, Incoming/Friends/Sent;
+  Remove iki tıkla onaylı), Sidebar'da `friends` sekmesi (library ile settings arası) + cyan istek rozeti, en.json
+  `nav.friends` ve `friends.*`. Supabase: URL `https://mtjrdlityjtvbkrbcqvn.supabase.co`, publishable anahtar
+  `electron/social/config.js`'de. **Secret anahtar kullanıcı tarafından sohbette paylaşıldı; hiçbir dosyaya yazılmadı,
+  config `sb_secret_` anahtarı reddeder; kullanıcıya yenilemesi önerildi.** Gerçek sunucuda test: müsaitlik RPC, yanlış
+  şifre → invalidCredentials, CSP hatası yok. Hesap oluşturma / arkadaş ekleme gerçek hesapla henüz denenmedi.
+  Test ipucu: kurulu Haku açıkken dev Electron `--user-data-dir=<geçici>` ile başlatılabilir (tek örnek kilidi ayrı).
+- **Faz 2 uçtan uca test edildi (2026-12-10).** Kullanıcı Supabase'de "Confirm email"i test için kapattı
+  (`mailer_autoconfirm: true`); test bitince geri açması ve deneme hesaplarını (HakuTest1, hakutest2 @example.com)
+  Authentication → Users'tan silmesi gerekiyor (secret anahtar kullanılmadığı için biz silemeyiz). Geçenler: kayıt,
+  yeniden açılışta oturum (şifreli dosya), harf duyarsız kullanıcı adı (hakutest1/HAKUTEST1 alınmış), cannotAddSelf,
+  userNotFound, requestPending, incomingPending, arayüzde rozet + Accept, alreadyFriends, remove, decline, cancel,
+  signOut (dosya siliniyor). Arkadaşlık satırları temizlendi. Denenmeyen: 1 saatlik token yenilemesi.
 - **Bekleyen karar:** Commit yapılmadı (son commit `2ddeb12`). Kurulum dosyası (`release/`) eski.
 - **Dikkat:** Kurulu Haku Launcher (`%LOCALAPPDATA%\Programs\Haku Launcher`) açıkken tek-örnek
   kilidi yüzünden `npm run dev` Electron'u hemen kapanır. Arayüz testi için yalnızca `vite` +

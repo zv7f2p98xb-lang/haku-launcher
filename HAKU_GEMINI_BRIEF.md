@@ -140,3 +140,17 @@ Arayüzde okuma/yazma: `SettingsView` içinde `gameSettings.settings.<alan>` ve 
   `{ status, check, install, onStatus }`, `src/hooks/useUpdates.js`, Ayarlar → **Updates** kartı, `UpdateToast`.
 - Yeni sürüm yayınlama: değişiklikler commit edilir, sonra `npm run release -- patch "notlar"`.
 - Promptlarda güncelleme için yeni sunucu/servis önerme; mevcut sistem GitHub Releases'tir.
+
+## Haku hesabı / arkadaşlar (Faz 2 tamam: ana süreç + arayüz)
+- `electron/social/` (config, session-store, client, index). Renderer API: `window.haku.social.{getSession, checkUsername,
+  signUp, signIn, signOut, listFriends, sendFriendRequest, acceptRequest, removeFriendship}`; hatalar `{ error: kod, message }`.
+- Hata kodları: notConfigured, notSignedIn, network, invalidUsername, invalidEmail, invalidPassword, invalidInput,
+  usernameTaken, emailTaken, invalidCredentials, emailNotConfirmed, rateLimit, userNotFound, cannotAddSelf,
+  alreadyFriends, requestPending, incomingPending, requestNotFound, unknown.
+- Electron 33'te (Node 20) WebSocket yok: Supabase realtime KAPALI. Anlık bildirim isteyen prompt yazarsan bunu hesaba kat
+  (ya `ws` paketi transport olarak verilmeli ya da yoklama/polling kullanılmalı).
+- Arayüz: `src/hooks/useSocial.js` (App.jsx'te `const social = useSocial()`; dönen: session, loaded, configured, offline,
+  user, friends, incoming, outgoing, listsLoading, listsError, refresh, checkUsername, signUp, signIn, signOut,
+  sendFriendRequest, acceptRequest, removeFriendship), `src/views/FriendsView.jsx`, Sidebar sekmesi `friends`.
+  Metinler `en.json` → `friends.*` (hata metinleri `friends.errors.<kod>`). Faz 3 (paylaşım) için `PersonRow` satırına
+  buton eklenebilir. Supabase secret anahtarı uygulamaya ASLA konmaz.
