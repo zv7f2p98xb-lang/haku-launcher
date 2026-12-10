@@ -64,7 +64,7 @@
   yeniden açılışta oturum (şifreli dosya), harf duyarsız kullanıcı adı (hakutest1/HAKUTEST1 alınmış), cannotAddSelf,
   userNotFound, requestPending, incomingPending, arayüzde rozet + Accept, alreadyFriends, remove, decline, cancel,
   signOut (dosya siliniyor). Arkadaşlık satırları temizlendi. Denenmeyen: 1 saatlik token yenilemesi.
-- **Yapıldı (commit edilmedi): Haku hesabına profil fotoğrafı.** Kullanıcı `supabase/avatars.sql`'i çalıştırdı:
+- **Yapıldı (v1.1.2'de yayınlandı): Haku hesabına profil fotoğrafı.** Kullanıcı `supabase/avatars.sql`'i çalıştırdı:
   `haku_users.avatar_path` + biçim kısıtı, `set_my_avatar(p_path)` RPC (yalnızca kendi klasörü), public `avatars`
   bucket (512 KB, PNG/JPEG), Storage kuralları (yalnızca `<uid>/`). Ana süreç `chooseAvatar` (diyalog → ortadan kare →
   256×256 PNG, >512 KB ise JPEG → yükle → RPC → eskiyi sil), `removeAvatar`; sütun yoksa (42703) geriye uyumlu.
@@ -186,3 +186,4 @@
 - 2026-12-10: RAM kaydırıcısı üst sınırı sistem belleğine göre (bu PC'de 12 GB).
 - 2026-12-10: Public repo + otomatik güncelleme, v1.1.0 yayınlandı.
 - 2026-12-10: v1.1.1 yayınlandı (Faz 2). Yayın betiği düzeltildi: git/gh kabuksuz, npm/npx kabukla (boşluklu argümanlar).
+- 2026-12-10: v1.1.2 yayınlandı (profil fotoğrafı).
