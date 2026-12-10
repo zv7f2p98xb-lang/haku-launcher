@@ -219,3 +219,4 @@
 - YAYINDA: indirme sayfası `docs/` (index.html + icon.png + fonts/). Tek dosya, bağımlılık yok; açılışta GitHub
   API'den son sürümü alıp butonu doğrudan .exe'ye bağlar (olmazsa releases/latest). GitHub Pages'te main → /docs
   ile yayınlanacak: https://zv7f2p98xb-lang.github.io/haku-launcher/ (2026-12-10 açıldı, canlıda doğrulandı).
+- 2026-12-10: v1.1.5 yayınlandı (Friends alt başlığı "Meet up with your friends.").
