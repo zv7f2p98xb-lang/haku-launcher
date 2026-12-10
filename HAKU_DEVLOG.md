@@ -83,6 +83,20 @@
   sürüm varsa yalnızca "Restart and update". Test (1.1.1/1.1.2 kopyalarıyla): bağlantı kopup gelince kontrol, indirme,
   pencere, Later, kapanışta kurulum yok, yeniden açılışta tekrar sorma. "Update now" gerçek kurulumla denenmedi
   (kurulu Haku'yu kapatırdı; aynı quitAndInstall yolu 1.1.1→1.1.2'de kullanıcıda çalıştı).
+- **Yapıldı (commit edilmedi): arkadaşlar arası mesajlaşma.** `supabase/messages.sql` (kullanıcı çalıştırdı): `messages`
+  tablosu; RLS: yalnızca gönderen/alıcı okur, yalnızca kabul edilmiş arkadaşa ve yalnızca kendi adına gönderilir
+  (arkadaşlık kontrolü politikanın içinde; `are_friends` herkese "X ile Y arkadaş mı" sorgulattığı için kaldırıldı);
+  UPDATE/DELETE yok; tetikleyici zamanı sunucuda koyar ve gönderen başına dakikada 30 mesaj sınırı uygular
+  (`haku_rate_limit` → `rateLimit`); 1–1000 karakter. RPC'ler: `mark_conversation_read(p_friend)`, `my_conversations()`.
+  Ana süreç (`electron/social/index.js`): `listConversations`, `getMessages(friendId, {after|before})` (50'lik sayfa),
+  `sendMessage`, `markRead`; yeni hata kodları `messagesNotSetUp`, `notFriends`, `emptyMessage`, `messageTooLong`.
+  DİKKAT: sunucu zamanları mikrosaniyeli; `after` imleci Date'e çevrilmeden olduğu gibi gönderilir (yoksa son mesaj
+  tekrar gelir). Arayüz: `src/components/ChatPanel.jsx` (sağda panel, 4 sn yoklama, Enter/Shift+Enter, eski mesajlar,
+  başarısızda yeniden dene, gün ayırıcı, 5 dk gruplu saat), `src/components/Avatar.jsx` (FriendsView'dan ayrıldı);
+  arkadaş satırında Message butonu + okunmamış rozeti + son mesaj; `useSocial` 15 sn'de bir konuşma özeti; kenar
+  çubuğu rozeti = istekler + okunmamış mesajlar. Test: 3 geçici hesapla 40 kontrol (akış, sınırlar, hız sınırı, 9
+  saldırı senaryosu, arkadaşlıktan çıkınca gönderememe) ve gerçek uygulamada panel/yoklama/okundu/Escape. Realtime
+  kapalı olduğu için mesajlar birkaç saniye gecikebilir.
 - **Bekleyen karar:** Commit yapılmadı (son commit `2ddeb12`). Kurulum dosyası (`release/`) eski.
 - **Dikkat:** Kurulu Haku Launcher (`%LOCALAPPDATA%\Programs\Haku Launcher`) açıkken tek-örnek
   kilidi yüzünden `npm run dev` Electron'u hemen kapanır. Arayüz testi için yalnızca `vite` +

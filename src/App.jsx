@@ -224,6 +224,7 @@ export default function App() {
           onToggleConsole={() => setConsoleOpen((o) => !o)}
           gameActive={game.busy}
           friendRequests={social.incoming.length}
+          unreadMessages={social.unreadMessages}
         />
 
         <main className="relative min-w-0 flex-1 bg-[#090C10]">

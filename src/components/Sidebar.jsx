@@ -16,7 +16,7 @@ export const TABS = [
   { id: 'settings', icon: Settings },
 ];
 
-export default function Sidebar({ active, onChange, consoleOpen, onToggleConsole, gameActive, friendRequests = 0 }) {
+export default function Sidebar({ active, onChange, consoleOpen, onToggleConsole, gameActive, friendRequests = 0, unreadMessages = 0 }) {
   const { t } = useLanguage();
   const consoleLabel = t('console.toggle');
 
@@ -27,7 +27,7 @@ export default function Sidebar({ active, onChange, consoleOpen, onToggleConsole
           const isActive = active === id;
           const label = t(`nav.${id}`);
           // Bekleyen gelen arkadaşlık isteği sayısı
-          const badge = id === 'friends' && friendRequests > 0 ? friendRequests : 0;
+          const badge = id === 'friends' ? friendRequests + unreadMessages : 0;
           return (
             <li key={id} className="group relative">
               {/* Aktif sekme göstergesi */}

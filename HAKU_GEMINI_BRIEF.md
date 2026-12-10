@@ -136,6 +136,9 @@ Arayüzde okuma/yazma: `SettingsView` içinde `gameSettings.settings.<alan>` ve 
 
 ## Repo ve güncelleme (2026-12-10)
 - Kod herkese açık repoda: https://github.com/zv7f2p98xb-lang/haku-launcher (branch `main`).
+- Mesajlaşma (yalnızca kabul edilmiş arkadaşlar): `supabase/messages.sql` (RLS + hız sınırı + RPC'ler), ana süreçte
+  `window.haku.social.{listConversations,getMessages,sendMessage,markRead}`, arayüzde `ChatPanel` (Friends ekranı).
+  Realtime kapalı: açık sohbet 4 sn, okunmamış özet 15 sn'de bir yoklanır.
 - Otomatik güncelleme: `electron/updater.js` (electron-updater, GitHub Releases). Kendiliğinden kontrol (açılış, saatte bir,
   internet geri gelince) + arka planda indirme; KURULUM her zaman kullanıcıya sorulur (`UpdatePrompt` penceresi), kapanışta
   sessiz kurulum yok. Renderer: `window.haku.updates` `{ status, check(reason), install, onStatus }`, `src/hooks/useUpdates.js`,

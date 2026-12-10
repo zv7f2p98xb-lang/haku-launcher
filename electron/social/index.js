@@ -23,6 +23,10 @@ const AVATAR_SIZE = 256;
 const AVATAR_MAX_BYTES = 512 * 1024;
 const AVATAR_INPUT_MAX_BYTES = 15 * 1024 * 1024;
 
+// Mesajlar (sınırlar supabase/messages.sql ile aynı)
+const MESSAGE_MAX = 1000;
+const MESSAGE_PAGE = 50;
+
 const MESSAGES = {
   notConfigured: 'Social service is not configured.',
   notSignedIn: 'You are not signed in.',
@@ -45,6 +49,10 @@ const MESSAGES = {
   invalidImage: "That file isn't a PNG or JPEG image Haku can read.",
   imageTooLarge: 'That image is too large (max 15 MB).',
   avatarNotSetUp: "Profile pictures aren't set up on the server yet.",
+  messagesNotSetUp: "Messaging isn't set up on the server yet.",
+  notFriends: 'You can only message your friends.',
+  emptyMessage: 'Write a message first.',
+  messageTooLong: `Messages can be up to ${MESSAGE_MAX} characters.`,
   unknown: 'Something went wrong. Try again.',
 };
 
@@ -86,7 +94,7 @@ function mapError(err) {
   if (code === 'user_already_exists' || code === 'email_exists' || /already registered/i.test(msg)) return new SocialError('emailTaken');
   if (code === 'weak_password') return new SocialError('invalidPassword');
   if (code === 'email_address_invalid' || code === 'validation_failed') return new SocialError('invalidEmail');
-  if (/rate limit/i.test(msg) || code.startsWith('over_') || err.status === 429) return new SocialError('rateLimit');
+  if (/rate limit|haku_rate_limit/i.test(msg) || code.startsWith('over_') || err.status === 429) return new SocialError('rateLimit');
   // Kayıt sırasında trigger kullanıcı adı çakışmasıyla düşerse
   if (/database error saving new user/i.test(msg)) return new SocialError('usernameTaken');
   console.error('[social]', code, msg);
@@ -410,6 +418,107 @@ async function removeAvatar() {
 }
 
 // ---------------------------------------------------------------------------
+// Mesajlar
+// ---------------------------------------------------------------------------
+
+const userId = (v) => (typeof v === 'string' && UUID_RE.test(v) ? v.toLowerCase() : fail('invalidInput'));
+// Sunucu zamanları mikrosaniyelidir (…13.684781+00:00); Date'e çevirmek milisaniyeye yuvarlar ve
+// "after" yoklamasında son mesaj tekrar gelir. Bu yüzden geçerli ISO metni olduğu gibi kullanılır.
+const ISO_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/;
+const isoTime = (v) => {
+  if (v == null) return null;
+  return typeof v === 'string' && ISO_TIME_RE.test(v) && !Number.isNaN(Date.parse(v)) ? v : fail('invalidInput');
+};
+
+/** Tablo / fonksiyon yok: supabase/messages.sql henüz çalıştırılmamış */
+function mapMessageError(err) {
+  const code = String(err?.code ?? '');
+  const msg = String(err?.message ?? '');
+  if (code === '42P01' || code === 'PGRST205' || code === 'PGRST202' || /relation .*messages.* does not exist|my_conversations|mark_conversation_read/i.test(msg)) {
+    return new SocialError('messagesNotSetUp');
+  }
+  // RLS: arkadaş olmayan birine gönderme
+  if (code === '42501' || /row-level security/i.test(msg)) return new SocialError('notFriends');
+  if (code === '23514') return new SocialError('messageTooLong');
+  return mapError(err);
+}
+
+const toMessage = (row, me) => ({
+  id: row.id,
+  fromMe: row.sender_id === me,
+  body: row.body,
+  createdAt: row.created_at,
+  readAt: row.read_at ?? null,
+});
+
+/** Konuşma özetleri: [{ friendId, lastBody, lastAt, lastFromMe, unread }] ve toplam okunmamış */
+async function listConversations() {
+  await requireSession();
+  const { data, error } = await requireClient().rpc('my_conversations');
+  if (error) throw mapMessageError(error);
+  const conversations = (data ?? []).map((r) => ({
+    friendId: r.friend_id,
+    lastBody: r.last_body,
+    lastAt: r.last_at,
+    lastFromMe: Boolean(r.last_from_me),
+    unread: Number(r.unread) || 0,
+  }));
+  return { conversations, unreadTotal: conversations.reduce((n, c) => n + c.unread, 0) };
+}
+
+/**
+ * Bir arkadaşla mesajlar (eskiden yeniye).
+ * opts.after: yalnızca bu zamandan sonrakiler (yoklama); opts.before: bu zamandan öncekiler (daha eskileri yükle).
+ */
+async function getMessages(rawFriendId, opts = {}) {
+  const session = await requireSession();
+  const me = session.user.id;
+  const friend = userId(rawFriendId);
+  const after = isoTime(opts?.after);
+  const before = isoTime(opts?.before);
+
+  let q = requireClient()
+    .from('messages')
+    .select('id, sender_id, recipient_id, body, created_at, read_at')
+    .or(`and(sender_id.eq.${me},recipient_id.eq.${friend}),and(sender_id.eq.${friend},recipient_id.eq.${me})`);
+  if (after) q = q.gt('created_at', after);
+  if (before) q = q.lt('created_at', before);
+  // Yoklamada eskiden yeniye, ilk yüklemede/geçmişte en yeni 50 (sonra ters çevrilir)
+  q = after ? q.order('created_at', { ascending: true }).limit(200) : q.order('created_at', { ascending: false }).limit(MESSAGE_PAGE);
+
+  const { data, error } = await q;
+  if (error) throw mapMessageError(error);
+  const rows = after ? data : [...data].reverse();
+  return { messages: rows.map((r) => toMessage(r, me)), hasMore: !after && data.length === MESSAGE_PAGE };
+}
+
+async function sendMessage(rawFriendId, rawBody) {
+  const session = await requireSession();
+  const me = session.user.id;
+  const friend = userId(rawFriendId);
+  if (typeof rawBody !== 'string') fail('invalidInput');
+  // Satır sonları korunur; baştaki/sondaki boşluk atılır
+  const body = rawBody.replace(/\r\n?/g, '\n').trim();
+  if (!body) fail('emptyMessage');
+  if (body.length > MESSAGE_MAX) fail('messageTooLong');
+
+  const { data, error } = await requireClient()
+    .from('messages')
+    .insert({ sender_id: me, recipient_id: friend, body })
+    .select('id, sender_id, recipient_id, body, created_at, read_at')
+    .single();
+  if (error) throw mapMessageError(error);
+  return { ok: true, message: toMessage(data, me) };
+}
+
+async function markRead(rawFriendId) {
+  await requireSession();
+  const { data, error } = await requireClient().rpc('mark_conversation_read', { p_friend: userId(rawFriendId) });
+  if (error) throw mapMessageError(error);
+  return { ok: true, marked: Number(data) || 0 };
+}
+
+// ---------------------------------------------------------------------------
 // IPC: window.haku.social.*
 // ---------------------------------------------------------------------------
 
@@ -448,6 +557,10 @@ function registerSocialIpc(trustedWindow) {
     }
   });
   ipcMain.handle('social:removeAvatar', guard(removeAvatar));
+  ipcMain.handle('social:listConversations', guard(listConversations));
+  ipcMain.handle('social:getMessages', guard(getMessages));
+  ipcMain.handle('social:sendMessage', guard(sendMessage));
+  ipcMain.handle('social:markRead', guard(markRead));
 }
 
 module.exports = {
@@ -464,4 +577,8 @@ module.exports = {
   chooseAvatar,
   removeAvatar,
   prepareAvatar,
+  listConversations,
+  getMessages,
+  sendMessage,
+  markRead,
 };

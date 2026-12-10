@@ -4,6 +4,9 @@ const api = () => window.haku?.social;
 const EMPTY_LISTS = { friends: [], incoming: [], outgoing: [] };
 // Oturum açıkken arkadaş listesi arka planda bu aralıkla yenilenir (realtime kapalı)
 const POLL_MS = 60 * 1000;
+// Konuşma özetleri (okunmamış mesaj sayıları) daha sık yoklanır
+const CONVO_POLL_MS = 15 * 1000;
+const EMPTY_CONVOS = { byFriend: {}, unreadTotal: 0, error: null };
 
 /**
  * Haku hesabı ve arkadaşlar (ana süreçteki electron/social).
@@ -18,6 +21,21 @@ export function useSocial() {
   const user = session?.user ?? null;
   const signedIn = Boolean(user);
   const inFlight = useRef(null);
+  const [convos, setConvos] = useState(EMPTY_CONVOS);
+
+  /** Konuşma özetlerini çeker: arkadaş kullanıcı id'si → { lastBody, lastAt, lastFromMe, unread } */
+  const refreshConversations = useCallback(async () => {
+    const res = await api()?.listConversations?.();
+    if (!res) return null;
+    if (res.error) {
+      setConvos((c) => ({ ...c, error: res.error }));
+      return res;
+    }
+    const byFriend = {};
+    for (const c of res.conversations) byFriend[c.friendId] = c;
+    setConvos({ byFriend, unreadTotal: res.unreadTotal, error: null });
+    return res;
+  }, []);
 
   const loadSession = useCallback(async () => {
     const res = await api()?.getSession();
@@ -64,6 +82,39 @@ export function useSocial() {
   useEffect(() => {
     loadSession();
   }, [loadSession]);
+
+  useEffect(() => {
+    if (!signedIn) {
+      setConvos(EMPTY_CONVOS);
+      return undefined;
+    }
+    refreshConversations();
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') refreshConversations();
+    }, CONVO_POLL_MS);
+    const onFocus = () => refreshConversations();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [signedIn, user?.id, refreshConversations]);
+
+  const getMessages = useCallback((friendId, opts) => api()?.getMessages(friendId, opts), []);
+  const sendMessage = useCallback((friendId, body) => api()?.sendMessage(friendId, body), []);
+  const markRead = useCallback(
+    async (friendId) => {
+      // Rozet hemen düşsün; sunucu yanıtından sonra özet tazelenir
+      setConvos((c) => {
+        const cur = c.byFriend[friendId];
+        if (!cur?.unread) return c;
+        return { ...c, byFriend: { ...c.byFriend, [friendId]: { ...cur, unread: 0 } }, unreadTotal: Math.max(0, c.unreadTotal - cur.unread) };
+      });
+      const res = await api()?.markRead(friendId);
+      return res;
+    },
+    [],
+  );
 
   // Oturum açılınca listeyi çek; açıkken periyodik ve pencere odaklanınca yenile
   useEffect(() => {
@@ -152,5 +203,12 @@ export function useSocial() {
     removeFriendship,
     chooseAvatar,
     removeAvatar,
+    conversations: convos.byFriend,
+    unreadMessages: convos.unreadTotal,
+    messagesError: convos.error,
+    refreshConversations,
+    getMessages,
+    sendMessage,
+    markRead,
   };
 }

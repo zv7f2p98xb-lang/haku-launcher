@@ -189,5 +189,11 @@ contextBridge.exposeInMainWorld('haku', {
     /** Dosya seçtirir, kırpar, yükler → { ok, user } | { canceled } | { error } */
     chooseAvatar: () => ipcRenderer.invoke('social:chooseAvatar'),
     removeAvatar: () => ipcRenderer.invoke('social:removeAvatar'),
+    /** { conversations: [{ friendId, lastBody, lastAt, lastFromMe, unread }], unreadTotal } */
+    listConversations: () => ipcRenderer.invoke('social:listConversations'),
+    /** opts: { after?: ISO, before?: ISO } → { messages: [{ id, fromMe, body, createdAt, readAt }], hasMore } */
+    getMessages: (friendId, opts) => ipcRenderer.invoke('social:getMessages', friendId, opts),
+    sendMessage: (friendId, body) => ipcRenderer.invoke('social:sendMessage', friendId, body),
+    markRead: (friendId) => ipcRenderer.invoke('social:markRead', friendId),
   },
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AtSign,
   Camera,
@@ -11,6 +11,7 @@ import {
   Loader2,
   LogIn,
   LogOut,
+  MessageCircle,
   RefreshCw,
   Send,
   UserPlus,
@@ -19,6 +20,8 @@ import {
 } from 'lucide-react';
 import { hasTranslation, useLanguage } from '../i18n/LanguageContext.jsx';
 import { INPUT_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON } from '../components/ui.jsx';
+import Avatar from '../components/Avatar.jsx';
+import ChatPanel from '../components/ChatPanel.jsx';
 import { playError, playSuccess } from '../audio/sfx.js';
 
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,20}$/;
@@ -319,6 +322,13 @@ function SignedIn({ social }) {
   const [signingOut, setSigningOut] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarFeedback, setAvatarFeedback] = useState(null);
+  const [chatWith, setChatWith] = useState(null); // arkadaşın kullanıcı id'si
+  const chatFriend = chatWith ? friends.find((f) => f.userId === chatWith) : null;
+  // Arkadaşlıktan çıkarılan kişiyle sohbet kapanır
+  useEffect(() => {
+    if (chatWith && !chatFriend) setChatWith(null);
+  }, [chatWith, chatFriend]);
+  const closeChat = useCallback(() => setChatWith(null), []);
 
   const changeAvatar = async (call) => {
     if (avatarBusy) return;
@@ -372,7 +382,8 @@ function SignedIn({ social }) {
   };
 
   return (
-    <div className="mx-auto mt-8 w-full max-w-3xl space-y-6">
+    // Sohbet paneli açıkken içerik sola kayar, satırdaki butonlar panelin altında kalmaz
+    <div className={`mt-8 w-full space-y-6 ${chatFriend ? 'max-w-[min(48rem,calc(100%-416px))]' : 'mx-auto max-w-3xl'}`}>
       {/* Profil şeridi */}
       <div className="glass flex flex-wrap items-center gap-4 rounded-2xl px-5 py-4">
         <button
@@ -499,11 +510,32 @@ function SignedIn({ social }) {
         {friends.length === 0 ? (
           <p className="px-5 py-6 text-center text-sm text-zinc-500">{t('friends.list.empty')}</p>
         ) : (
-          friends.map((f) => (
-            <PersonRow key={f.id} name={f.username} avatarUrl={f.avatarUrl} meta={t('friends.list.since', { date: formatDate(f.updatedAt) })}>
+          friends.map((f) => {
+            const convo = social.conversations[f.userId];
+            const unread = convo?.unread ?? 0;
+            const meta = convo
+              ? `${convo.lastFromMe ? t('friends.chat.you') : ''}${convo.lastBody.replace(/\s+/g, ' ')}`
+              : t('friends.list.since', { date: formatDate(f.updatedAt) });
+            return (
+            <PersonRow key={f.id} name={f.username} avatarUrl={f.avatarUrl} meta={meta} metaStrong={unread > 0}>
+              <button
+                type="button"
+                onClick={() => setChatWith(f.userId)}
+                aria-label={unread ? `${t('friends.chat.open')}, ${t('friends.chat.unreadAria', { count: unread })}` : t('friends.chat.open')}
+                className={`relative ${chatWith === f.userId ? PRIMARY_BUTTON : SECONDARY_BUTTON}`}
+              >
+                <MessageCircle className="size-4" />
+                {t('friends.chat.open')}
+                {unread > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-cyan-400 px-1 text-[10px] font-bold text-zinc-950 tabular-nums ring-2 ring-zinc-950">
+                    {unread > 9 ? '9+' : unread}
+                  </span>
+                )}
+              </button>
               <ConfirmButton busy={rowBusy[f.id]} onConfirm={() => act(f.id, social.removeFriendship)} label={t('friends.list.remove')} confirmLabel={t('friends.list.confirmRemove')} />
             </PersonRow>
-          ))
+            );
+          })
         )}
       </ListSection>
 
@@ -524,6 +556,7 @@ function SignedIn({ social }) {
           ))}
         </ListSection>
       )}
+      {chatFriend && <ChatPanel key={chatFriend.userId} friend={chatFriend} social={social} onClose={closeChat} />}
     </div>
   );
 }
@@ -547,43 +580,16 @@ function ListSection({ icon: Icon, title, count, accent = false, children }) {
   );
 }
 
-function PersonRow({ name, avatarUrl, meta, children }) {
+function PersonRow({ name, avatarUrl, meta, metaStrong = false, children }) {
   return (
     <li className="flex items-center gap-3 px-5 py-3">
       <Avatar name={name} url={avatarUrl} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold text-zinc-100">{name ? `@${name}` : '—'}</p>
-        {meta && <p className="text-[11px] text-zinc-500">{meta}</p>}
+        {meta && <p className={`truncate text-[11px] ${metaStrong ? 'font-semibold text-cyan-200' : 'text-zinc-500'}`}>{meta}</p>}
       </div>
       <div className="flex shrink-0 items-center gap-2">{children}</div>
     </li>
-  );
-}
-
-/** Profil fotoğrafı; yoksa ya da yüklenemezse ilk harften buz temalı avatar */
-function Avatar({ name, url, size = 'md' }) {
-  const letter = (name ?? '?').charAt(0).toUpperCase();
-  const dims = size === 'lg' ? 'size-12 text-lg' : 'size-9 text-sm';
-  const [failed, setFailed] = useState(null);
-  if (url && failed !== url) {
-    return (
-      <img
-        src={url}
-        alt=""
-        aria-hidden
-        draggable={false}
-        onError={() => setFailed(url)}
-        className={`shrink-0 rounded-full object-cover ring-1 ring-sky-300/30 ${dims}`}
-      />
-    );
-  }
-  return (
-    <span
-      aria-hidden
-      className={`flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sky-300/30 to-cyan-500/20 font-bold text-cyan-100 ring-1 ring-sky-300/30 shadow-[inset_0_1px_0_rgb(255_255_255/0.15)] ${dims}`}
-    >
-      {letter}
-    </span>
   );
 }
 

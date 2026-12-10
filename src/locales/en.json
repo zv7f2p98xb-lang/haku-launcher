@@ -700,8 +700,8 @@
   },
   "friends": {
     "title": "Friends",
-    "subtitle": "Add friends with your Haku account.",
-    "badgeAria": "{{count}} pending friend requests",
+    "subtitle": "Add friends and message them with your Haku account.",
+    "badgeAria": "{{count}} new (friend requests and messages)",
     "notConfigured": {
       "title": "Friends aren't available",
       "body": "Social service is not configured."
@@ -780,12 +780,32 @@
       "unknown": "Something went wrong. Try again.",
       "invalidImage": "That file isn't a PNG or JPEG image Haku can read.",
       "imageTooLarge": "That image is too large (max 15 MB).",
-      "avatarNotSetUp": "Profile pictures aren't set up on the server yet."
+      "avatarNotSetUp": "Profile pictures aren't set up on the server yet.",
+      "messagesNotSetUp": "Messaging isn't set up on the server yet.",
+      "notFriends": "You can only message your friends.",
+      "emptyMessage": "Write a message first.",
+      "messageTooLong": "Messages can be up to 1000 characters."
     },
     "avatar": {
       "add": "Add photo",
       "change": "Change photo",
       "remove": "Remove photo"
+    },
+    "chat": {
+      "open": "Message",
+      "aria": "Chat with @{{username}}",
+      "subtitle": "Only you two can see these messages.",
+      "placeholder": "Message @{{username}}",
+      "send": "Send",
+      "hint": "Enter to send · Shift+Enter for a new line",
+      "empty": "No messages yet. Say hi to @{{username}}!",
+      "older": "Load older messages",
+      "sending": "Sending…",
+      "retry": "Retry",
+      "you": "You: ",
+      "unreadAria": "{{count}} unread messages",
+      "today": "Today",
+      "yesterday": "Yesterday"
     }
   }
 }
