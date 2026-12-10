@@ -74,7 +74,7 @@
   arkadaş listesinde görünme, üretim CSP'sinde hata yok; güvenlik: başkasının klasörüne yükleme, başkasının yolunu
   atama, `../` yolu ve 600 KB dosya reddedildi. Deneme hesapları: AvTestA_a8ec02, AvTestB_a8ec02 (+ önceki HakuTest1,
   hakutest2) — kullanıcı silecek; B'nin foto dosyasının silindiği doğrulanamadı (Storage → avatars'tan bakılmalı).
-- **Yapıldı (commit edilmedi): tam otomatik güncelleme, kurulum onaylı.** `electron/updater.js`: açılıştan 5 sn
+- **Yapıldı (v1.1.3'te yayınlandı): tam otomatik güncelleme, kurulum onaylı.** `electron/updater.js`: açılıştan 5 sn
   sonra, saatte bir ve internet geri gelince (renderer `online` olayı → `updates.check('online')`, 60 sn'de en fazla bir;
   ana süreçte 30 sn'lik `net.isOnline()` yedeği) kontrol; arka planda indirir; `autoInstallOnAppQuit = false`
   (sormadan asla kurmaz). Sürüm notları düz metne çevrilip `status.notes`. Arayüz: `UpdateToast` silindi →
@@ -196,3 +196,4 @@
 - 2026-12-10: Public repo + otomatik güncelleme, v1.1.0 yayınlandı.
 - 2026-12-10: v1.1.1 yayınlandı (Faz 2). Yayın betiği düzeltildi: git/gh kabuksuz, npm/npx kabukla (boşluklu argümanlar).
 - 2026-12-10: v1.1.2 yayınlandı (profil fotoğrafı).
+- 2026-12-10: v1.1.3 yayınlandı (otomatik güncelleme + kurulum onayı).
