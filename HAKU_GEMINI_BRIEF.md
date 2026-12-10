@@ -154,3 +154,7 @@ Arayüzde okuma/yazma: `SettingsView` içinde `gameSettings.settings.<alan>` ve 
   sendFriendRequest, acceptRequest, removeFriendship), `src/views/FriendsView.jsx`, Sidebar sekmesi `friends`.
   Metinler `en.json` → `friends.*` (hata metinleri `friends.errors.<kod>`). Faz 3 (paylaşım) için `PersonRow` satırına
   buton eklenebilir. Supabase secret anahtarı uygulamaya ASLA konmaz.
+- Profil fotoğrafı: `window.haku.social.chooseAvatar()` (dosya diyaloğu ana süreçte; `{ ok, user } | { canceled } | { error }`),
+  `removeAvatar()`. Kullanıcı nesnelerinde `avatarUrl` (Supabase Storage public adresi, yoksa null); arkadaş listesi
+  satırlarında da `avatarUrl`. Sunucu kurulumu `supabase/avatars.sql` (çalıştırıldı). Supabase şemasına yeni şey
+  gerekiyorsa promptta SQL dosyası iste: secret anahtar kullanılmıyor, SQL'i kullanıcı SQL Editor'da çalıştırır.

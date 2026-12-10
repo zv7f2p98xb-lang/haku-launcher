@@ -8,8 +8,8 @@ const CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
-  // Modrinth mağazasındaki proje simgeleri
-  "img-src 'self' data: haku-media: https://cdn.modrinth.com",
+  // Modrinth mağazasındaki proje simgeleri + Haku hesabı profil fotoğrafları (Supabase Storage)
+  "img-src 'self' data: haku-media: https://cdn.modrinth.com https://mtjrdlityjtvbkrbcqvn.supabase.co",
   "media-src 'self' haku-media:",
 ].join('; ');
 

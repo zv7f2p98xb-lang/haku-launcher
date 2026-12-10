@@ -116,6 +116,18 @@ export function useSocial() {
     [refresh],
   );
 
+  /** Profil fotoğrafı: ana süreç dosya seçtirir ve yükler; başarıda oturumdaki kullanıcı güncellenir */
+  const updateAvatar = useCallback(
+    (call) => async () => {
+      const res = await call();
+      if (res?.ok && res.user) setSession((s) => ({ ...(s ?? { configured: true }), user: res.user }));
+      return res;
+    },
+    [],
+  );
+  const chooseAvatar = useCallback(() => updateAvatar(() => api()?.chooseAvatar())(), [updateAvatar]);
+  const removeAvatar = useCallback(() => updateAvatar(() => api()?.removeAvatar())(), [updateAvatar]);
+
   const sendFriendRequest = useCallback((username) => mutate((u) => api()?.sendFriendRequest(u))(username), [mutate]);
   const acceptRequest = useCallback((id) => mutate((x) => api()?.acceptRequest(x))(id), [mutate]);
   const removeFriendship = useCallback((id) => mutate((x) => api()?.removeFriendship(x))(id), [mutate]);
@@ -138,5 +150,7 @@ export function useSocial() {
     sendFriendRequest,
     acceptRequest,
     removeFriendship,
+    chooseAvatar,
+    removeAvatar,
   };
 }

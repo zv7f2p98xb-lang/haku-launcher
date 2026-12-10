@@ -172,7 +172,7 @@ contextBridge.exposeInMainWorld('haku', {
   },
   /**
    * Haku hesabı ve arkadaşlar. Hatalar { error, message } döner.
-   * getSession → { user: { id, email, username } | null, configured, offline? }
+   * getSession → { user: { id, email, username, avatarUrl } | null, configured, offline?, avatars? }
    */
   social: {
     getSession: () => ipcRenderer.invoke('social:getSession'),
@@ -185,5 +185,8 @@ contextBridge.exposeInMainWorld('haku', {
     sendFriendRequest: (username) => ipcRenderer.invoke('social:sendFriendRequest', username),
     acceptRequest: (friendshipId) => ipcRenderer.invoke('social:acceptRequest', friendshipId),
     removeFriendship: (friendshipId) => ipcRenderer.invoke('social:removeFriendship', friendshipId),
+    /** Dosya seçtirir, kırpar, yükler → { ok, user } | { canceled } | { error } */
+    chooseAvatar: () => ipcRenderer.invoke('social:chooseAvatar'),
+    removeAvatar: () => ipcRenderer.invoke('social:removeAvatar'),
   },
 });

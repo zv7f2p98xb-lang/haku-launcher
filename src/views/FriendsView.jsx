@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AtSign,
+  Camera,
   Check,
   CircleAlert,
   CircleCheck,
@@ -316,6 +317,23 @@ function SignedIn({ social }) {
   const [feedback, setFeedback] = useState(null);
   const [rowBusy, setRowBusy] = useState({});
   const [signingOut, setSigningOut] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarFeedback, setAvatarFeedback] = useState(null);
+
+  const changeAvatar = async (call) => {
+    if (avatarBusy) return;
+    setAvatarBusy(true);
+    setAvatarFeedback(null);
+    const res = await call();
+    setAvatarBusy(false);
+    if (res?.canceled) return;
+    if (res?.ok) {
+      playSuccess();
+      return;
+    }
+    playError();
+    setAvatarFeedback({ kind: 'error', text: errorText(res ?? { error: 'unknown' }) });
+  };
 
   const add = async (e) => {
     e.preventDefault();
@@ -357,7 +375,23 @@ function SignedIn({ social }) {
     <div className="mx-auto mt-8 w-full max-w-3xl space-y-6">
       {/* Profil şeridi */}
       <div className="glass flex flex-wrap items-center gap-4 rounded-2xl px-5 py-4">
-        <Avatar name={user.username} size="lg" />
+        <button
+          type="button"
+          onClick={() => changeAvatar(social.chooseAvatar)}
+          disabled={avatarBusy}
+          aria-label={t('friends.avatar.change')}
+          title={t('friends.avatar.change')}
+          className="group relative shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-cyan-400/60 focus-visible:outline-none disabled:cursor-wait"
+        >
+          <Avatar name={user.username} url={user.avatarUrl} size="lg" />
+          <span
+            className={`absolute inset-0 flex items-center justify-center rounded-full bg-zinc-950/60 text-cyan-100 transition-opacity ${
+              avatarBusy ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+            }`}
+          >
+            {avatarBusy ? <Loader2 className="size-5 animate-spin" /> : <Camera className="size-5" />}
+          </span>
+        </button>
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-2">
             <span className="truncate text-base font-bold text-zinc-100">@{user.username ?? '…'}</span>
@@ -366,6 +400,26 @@ function SignedIn({ social }) {
             </span>
           </p>
           {user.email && <p className="mt-0.5 truncate text-xs text-zinc-500">{maskEmail(user.email)}</p>}
+          <p className="mt-1 flex items-center gap-3 text-[11px] font-semibold">
+            <button
+              type="button"
+              disabled={avatarBusy}
+              onClick={() => changeAvatar(social.chooseAvatar)}
+              className="text-sky-300 transition-colors hover:text-sky-200 disabled:opacity-50"
+            >
+              {user.avatarUrl ? t('friends.avatar.change') : t('friends.avatar.add')}
+            </button>
+            {user.avatarUrl && (
+              <button
+                type="button"
+                disabled={avatarBusy}
+                onClick={() => changeAvatar(social.removeAvatar)}
+                className="text-zinc-500 transition-colors hover:text-zinc-300 disabled:opacity-50"
+              >
+                {t('friends.avatar.remove')}
+              </button>
+            )}
+          </p>
         </div>
         <button type="button" onClick={social.refresh} disabled={social.listsLoading} className={SECONDARY_BUTTON}>
           <RefreshCw className={`size-4 ${social.listsLoading ? 'animate-spin' : ''}`} />
@@ -384,6 +438,8 @@ function SignedIn({ social }) {
           {t('friends.profile.signOut')}
         </button>
       </div>
+
+      {avatarFeedback && <Feedback result={avatarFeedback} />}
 
       {/* Arkadaş ekle */}
       <form onSubmit={add} className="glass space-y-3 rounded-2xl p-5">
@@ -419,7 +475,7 @@ function SignedIn({ social }) {
       {incoming.length > 0 && (
         <ListSection icon={Inbox} title={t('friends.incoming.title')} count={incoming.length} accent>
           {incoming.map((r) => (
-            <PersonRow key={r.id} name={r.username}>
+            <PersonRow key={r.id} name={r.username} avatarUrl={r.avatarUrl}>
               <button
                 type="button"
                 disabled={rowBusy[r.id]}
@@ -444,7 +500,7 @@ function SignedIn({ social }) {
           <p className="px-5 py-6 text-center text-sm text-zinc-500">{t('friends.list.empty')}</p>
         ) : (
           friends.map((f) => (
-            <PersonRow key={f.id} name={f.username} meta={t('friends.list.since', { date: formatDate(f.updatedAt) })}>
+            <PersonRow key={f.id} name={f.username} avatarUrl={f.avatarUrl} meta={t('friends.list.since', { date: formatDate(f.updatedAt) })}>
               <ConfirmButton busy={rowBusy[f.id]} onConfirm={() => act(f.id, social.removeFriendship)} label={t('friends.list.remove')} confirmLabel={t('friends.list.confirmRemove')} />
             </PersonRow>
           ))
@@ -455,7 +511,7 @@ function SignedIn({ social }) {
       {outgoing.length > 0 && (
         <ListSection icon={Send} title={t('friends.outgoing.title')} count={outgoing.length}>
           {outgoing.map((r) => (
-            <PersonRow key={r.id} name={r.username}>
+            <PersonRow key={r.id} name={r.username} avatarUrl={r.avatarUrl}>
               <span className="flex items-center gap-1.5 rounded-md bg-white/5 px-2 py-1 text-[11px] font-semibold text-zinc-400">
                 <Clock className="size-3" />
                 {t('friends.outgoing.pending')}
@@ -491,10 +547,10 @@ function ListSection({ icon: Icon, title, count, accent = false, children }) {
   );
 }
 
-function PersonRow({ name, meta, children }) {
+function PersonRow({ name, avatarUrl, meta, children }) {
   return (
     <li className="flex items-center gap-3 px-5 py-3">
-      <Avatar name={name} />
+      <Avatar name={name} url={avatarUrl} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold text-zinc-100">{name ? `@${name}` : '—'}</p>
         {meta && <p className="text-[11px] text-zinc-500">{meta}</p>}
@@ -504,10 +560,23 @@ function PersonRow({ name, meta, children }) {
   );
 }
 
-/** İlk harften buz temalı avatar */
-function Avatar({ name, size = 'md' }) {
+/** Profil fotoğrafı; yoksa ya da yüklenemezse ilk harften buz temalı avatar */
+function Avatar({ name, url, size = 'md' }) {
   const letter = (name ?? '?').charAt(0).toUpperCase();
   const dims = size === 'lg' ? 'size-12 text-lg' : 'size-9 text-sm';
+  const [failed, setFailed] = useState(null);
+  if (url && failed !== url) {
+    return (
+      <img
+        src={url}
+        alt=""
+        aria-hidden
+        draggable={false}
+        onError={() => setFailed(url)}
+        className={`shrink-0 rounded-full object-cover ring-1 ring-sky-300/30 ${dims}`}
+      />
+    );
+  }
   return (
     <span
       aria-hidden

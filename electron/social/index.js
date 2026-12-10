@@ -1,6 +1,8 @@
-const { ipcMain } = require('electron');
+const { dialog, ipcMain, nativeImage } = require('electron');
+const fsp = require('node:fs/promises');
 
 const { getClient, currentSession, resetRestore, isNetworkError } = require('./client');
+const { getConfig } = require('./config');
 const sessionStore = require('./session-store');
 
 // ---------------------------------------------------------------------------
@@ -14,6 +16,12 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PASSWORD_MIN = 6;
 const PASSWORD_MAX = 72; // Supabase (bcrypt) üst sınırı
+
+// Profil fotoğrafı: kare kırpılıp 256×256'ya küçültülür; bucket sınırı 512 KB
+const AVATAR_BUCKET = 'avatars';
+const AVATAR_SIZE = 256;
+const AVATAR_MAX_BYTES = 512 * 1024;
+const AVATAR_INPUT_MAX_BYTES = 15 * 1024 * 1024;
 
 const MESSAGES = {
   notConfigured: 'Social service is not configured.',
@@ -34,6 +42,9 @@ const MESSAGES = {
   requestPending: 'Request already pending.',
   incomingPending: 'This user already sent you a request. Accept it in Incoming Requests.',
   requestNotFound: 'This request no longer exists.',
+  invalidImage: "That file isn't a PNG or JPEG image Haku can read.",
+  imageTooLarge: 'That image is too large (max 15 MB).',
+  avatarNotSetUp: "Profile pictures aren't set up on the server yet.",
   unknown: 'Something went wrong. Try again.',
 };
 
@@ -102,13 +113,41 @@ const friendshipId = (v) => {
 };
 
 // --- Kullanıcı bilgisi ---
-async function usernameOf(userId) {
-  const { data, error } = await requireClient().from('haku_users').select('username').eq('id', userId).maybeSingle();
+// avatar_path sütunu henüz eklenmemişse (supabase/avatars.sql çalıştırılmadı) yalnızca kullanıcı adıyla devam et
+const MISSING_COLUMN = '42703';
+let avatarsAvailable = true;
+
+/** haku_users satırları: [{ id, username, avatar_path }] */
+async function fetchUsers(filter) {
+  const c = requireClient();
+  if (avatarsAvailable) {
+    const { data, error } = await filter(c.from('haku_users').select('id, username, avatar_path'));
+    if (!error) return data;
+    if (error.code !== MISSING_COLUMN) throw mapError(error);
+    avatarsAvailable = false;
+  }
+  const { data, error } = await filter(c.from('haku_users').select('id, username'));
   if (error) throw mapError(error);
-  return data?.username ?? null;
+  return data;
 }
 
-const publicUser = (user, name) => ({ id: user.id, email: user.email ?? null, username: name });
+async function profileOf(userId) {
+  const rows = await fetchUsers((q) => q.eq('id', userId).limit(1));
+  return rows[0] ?? null;
+}
+
+/** Storage'daki dosya yolu → herkese açık resim adresi */
+function avatarUrl(avatarPath) {
+  if (typeof avatarPath !== 'string' || !avatarPath) return null;
+  return `${getConfig().url}/storage/v1/object/public/${AVATAR_BUCKET}/${avatarPath.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+const publicUser = (user, profile, fallbackName = null) => ({
+  id: user.id,
+  email: user.email ?? null,
+  username: profile?.username ?? fallbackName,
+  avatarUrl: avatarUrl(profile?.avatar_path),
+});
 
 // ---------------------------------------------------------------------------
 // İşlemler
@@ -125,7 +164,7 @@ async function getSession() {
     throw mapError(err);
   }
   if (!session) return { user: null, configured: true };
-  return { user: publicUser(session.user, await usernameOf(session.user.id)), configured: true };
+  return { user: publicUser(session.user, await profileOf(session.user.id)), configured: true, avatars: avatarsAvailable };
 }
 
 async function checkUsername(raw) {
@@ -153,7 +192,7 @@ async function signUp(input) {
 
   await sessionStore.saveSession(data.session);
   resetRestore();
-  return { ok: true, user: publicUser(data.user, (await usernameOf(data.user.id)) ?? name) };
+  return { ok: true, user: publicUser(data.user, await profileOf(data.user.id), name) };
 }
 
 async function signIn(input) {
@@ -166,7 +205,7 @@ async function signIn(input) {
   if (error) throw mapError(error);
   await sessionStore.saveSession(data.session);
   resetRestore();
-  return { ok: true, user: publicUser(data.user, await usernameOf(data.user.id)) };
+  return { ok: true, user: publicUser(data.user, await profileOf(data.user.id)) };
 }
 
 async function signOut() {
@@ -198,11 +237,9 @@ async function listFriends() {
   if (error) throw mapError(error);
 
   const otherIds = [...new Set(rows.map((r) => (r.requester_id === me ? r.addressee_id : r.requester_id)))];
-  const names = new Map();
+  const profiles = new Map();
   if (otherIds.length) {
-    const { data: users, error: usersError } = await c.from('haku_users').select('id, username').in('id', otherIds);
-    if (usersError) throw mapError(usersError);
-    for (const u of users) names.set(u.id, u.username);
+    for (const u of await fetchUsers((q) => q.in('id', otherIds))) profiles.set(u.id, u);
   }
 
   const friends = [];
@@ -213,7 +250,8 @@ async function listFriends() {
     const item = {
       id: r.id,
       userId: otherId,
-      username: names.get(otherId) ?? null,
+      username: profiles.get(otherId)?.username ?? null,
+      avatarUrl: avatarUrl(profiles.get(otherId)?.avatar_path),
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     };
@@ -289,6 +327,89 @@ async function removeFriendship(rawId) {
 }
 
 // ---------------------------------------------------------------------------
+// Profil fotoğrafı
+// ---------------------------------------------------------------------------
+
+/** Dosyayı okuyup ortadan kare kırpar, 256×256 PNG'ye (gerekirse JPEG) çevirir */
+async function prepareAvatar(file) {
+  const stat = await fsp.stat(file).catch(() => null);
+  if (!stat?.isFile()) fail('invalidImage');
+  if (stat.size > AVATAR_INPUT_MAX_BYTES) fail('imageTooLarge');
+  const image = nativeImage.createFromBuffer(await fsp.readFile(file));
+  if (image.isEmpty()) fail('invalidImage');
+
+  const { width, height } = image.getSize();
+  const side = Math.min(width, height);
+  const square = image.crop({
+    x: Math.floor((width - side) / 2),
+    y: Math.floor((height - side) / 2),
+    width: side,
+    height: side,
+  });
+  const resized = side > AVATAR_SIZE ? square.resize({ width: AVATAR_SIZE, height: AVATAR_SIZE, quality: 'best' }) : square;
+  const png = resized.toPNG();
+  if (png.length <= AVATAR_MAX_BYTES) return { data: png, ext: 'png', contentType: 'image/png' };
+  return { data: resized.toJPEG(88), ext: 'jpg', contentType: 'image/jpeg' };
+}
+
+function mapAvatarError(err) {
+  const msg = String(err?.message ?? '');
+  // Bucket ya da RPC yok: supabase/avatars.sql henüz çalıştırılmamış
+  if (/bucket not found/i.test(msg) || err?.code === 'PGRST202' || /set_my_avatar/.test(msg)) return new SocialError('avatarNotSetUp');
+  return mapError(err);
+}
+
+async function removeStoredAvatar(c, avatarPath) {
+  if (!avatarPath) return;
+  // En iyi çaba: eski dosya silinemezse yalnızca depoda kalır
+  await c.storage.from(AVATAR_BUCKET).remove([avatarPath]).catch(() => {});
+}
+
+/** Dosya seçtirir ve profil fotoğrafı yapar. Vazgeçilirse { canceled: true } */
+async function chooseAvatar(win) {
+  const session = await requireSession();
+  const c = requireClient();
+  const me = session.user.id;
+
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: 'Choose a profile picture',
+    properties: ['openFile'],
+    filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg'] }],
+  });
+  if (canceled || !filePaths?.[0]) return { canceled: true };
+
+  const avatar = await prepareAvatar(filePaths[0]);
+  const previous = (await profileOf(me))?.avatar_path ?? null;
+  // Her yüklemede yeni ad: önbellekteki eski resim gösterilmesin
+  const objectPath = `${me}/avatar-${Date.now()}.${avatar.ext}`;
+
+  const { error: uploadError } = await c.storage
+    .from(AVATAR_BUCKET)
+    .upload(objectPath, avatar.data, { contentType: avatar.contentType, upsert: false, cacheControl: '3600' });
+  if (uploadError) throw mapAvatarError(uploadError);
+
+  const { error: rpcError } = await c.rpc('set_my_avatar', { p_path: objectPath });
+  if (rpcError) {
+    await removeStoredAvatar(c, objectPath);
+    throw mapAvatarError(rpcError);
+  }
+  if (previous && previous !== objectPath) await removeStoredAvatar(c, previous);
+  avatarsAvailable = true;
+  return { ok: true, user: publicUser(session.user, await profileOf(me)) };
+}
+
+async function removeAvatar() {
+  const session = await requireSession();
+  const c = requireClient();
+  const me = session.user.id;
+  const previous = (await profileOf(me))?.avatar_path ?? null;
+  const { error } = await c.rpc('set_my_avatar', { p_path: null });
+  if (error) throw mapAvatarError(error);
+  await removeStoredAvatar(c, previous);
+  return { ok: true, user: publicUser(session.user, await profileOf(me)) };
+}
+
+// ---------------------------------------------------------------------------
 // IPC: window.haku.social.*
 // ---------------------------------------------------------------------------
 
@@ -316,6 +437,17 @@ function registerSocialIpc(trustedWindow) {
   ipcMain.handle('social:sendFriendRequest', guard(sendFriendRequest));
   ipcMain.handle('social:acceptRequest', guard(acceptRequest));
   ipcMain.handle('social:removeFriendship', guard(removeFriendship));
+  // Dosya seçme penceresi IPC'yi gönderen pencereye bağlanır
+  ipcMain.handle('social:chooseAvatar', async (event) => {
+    const win = trustedWindow(event);
+    if (!win) return { error: 'unauthorized' };
+    try {
+      return await chooseAvatar(win);
+    } catch (err) {
+      return toResult(err);
+    }
+  });
+  ipcMain.handle('social:removeAvatar', guard(removeAvatar));
 }
 
 module.exports = {
@@ -329,4 +461,7 @@ module.exports = {
   sendFriendRequest,
   acceptRequest,
   removeFriendship,
+  chooseAvatar,
+  removeAvatar,
+  prepareAvatar,
 };

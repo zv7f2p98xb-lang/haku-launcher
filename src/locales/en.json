@@ -773,7 +773,15 @@
       "incomingPending": "This user already sent you a request. Accept it in Incoming Requests.",
       "requestNotFound": "This request no longer exists.",
       "unauthorized": "Request blocked.",
-      "unknown": "Something went wrong. Try again."
+      "unknown": "Something went wrong. Try again.",
+      "invalidImage": "That file isn't a PNG or JPEG image Haku can read.",
+      "imageTooLarge": "That image is too large (max 15 MB).",
+      "avatarNotSetUp": "Profile pictures aren't set up on the server yet."
+    },
+    "avatar": {
+      "add": "Add photo",
+      "change": "Change photo",
+      "remove": "Remove photo"
     }
   }
 }
