@@ -166,7 +166,8 @@ contextBridge.exposeInMainWorld('haku', {
   /** Otomatik güncelleme: { state, version, newVersion?, percent?, error? } */
   updates: {
     status: () => ipcRenderer.invoke('updates:status'),
-    check: () => ipcRenderer.invoke('updates:check'),
+    /** reason: 'online' (internet geri geldi) — kısa aralıkla tekrar edilmez */
+    check: (reason) => ipcRenderer.invoke('updates:check', reason === 'online' ? 'online' : undefined),
     install: () => ipcRenderer.invoke('updates:install'),
     onStatus: subscribe('updates:status'),
   },

@@ -1,9 +1,9 @@
 import { CircleAlert, CircleCheck, Loader2, RefreshCw, RotateCw } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext.jsx';
 import ProgressBar from './ProgressBar.jsx';
-import { PRIMARY_BUTTON, SECONDARY_BUTTON, SectionTitle } from './ui.jsx';
+import { PRIMARY_BUTTON, SectionTitle } from './ui.jsx';
 
-/** Ayarlar → Updates: sürüm, durum, elle kontrol ve "yeniden başlat ve güncelle". */
+/** Ayarlar → Updates: sürüm ve otomatik güncellemenin durumu; indirilmiş sürüm varsa "yeniden başlat ve güncelle". */
 export default function UpdatesCard({ updates, gameBusy }) {
   const { t } = useLanguage();
   const s = updates.status ?? { state: 'unsupported' };
@@ -47,20 +47,13 @@ export default function UpdatesCard({ updates, gameBusy }) {
         </div>
       )}
 
-      {s.state !== 'unsupported' && (
+      {s.state === 'downloaded' && (
         <div className="mt-5 flex flex-wrap items-center gap-3">
-          {s.state === 'downloaded' ? (
-            <button type="button" onClick={updates.install} disabled={gameBusy} className={PRIMARY_BUTTON}>
-              <RotateCw className="size-4" />
-              {t('updates.restart')}
-            </button>
-          ) : (
-            <button type="button" onClick={updates.check} disabled={busy} className={SECONDARY_BUTTON}>
-              <RefreshCw className={`size-4 ${s.state === 'checking' ? 'animate-spin' : ''}`} />
-              {t('updates.check')}
-            </button>
-          )}
-          {s.state === 'downloaded' && gameBusy && <span className="text-xs text-zinc-500">{t('updates.busyHint')}</span>}
+          <button type="button" onClick={updates.install} disabled={gameBusy} className={PRIMARY_BUTTON}>
+            <RotateCw className="size-4" />
+            {t('updates.restart')}
+          </button>
+          <span className="text-xs text-zinc-500">{gameBusy ? t('updates.busyHint') : t('updates.later')}</span>
         </div>
       )}
     </div>

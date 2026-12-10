@@ -136,8 +136,10 @@ Arayüzde okuma/yazma: `SettingsView` içinde `gameSettings.settings.<alan>` ve 
 
 ## Repo ve güncelleme (2026-12-10)
 - Kod herkese açık repoda: https://github.com/zv7f2p98xb-lang/haku-launcher (branch `main`).
-- Otomatik güncelleme: `electron/updater.js` (electron-updater, GitHub Releases). Renderer: `window.haku.updates`
-  `{ status, check, install, onStatus }`, `src/hooks/useUpdates.js`, Ayarlar → **Updates** kartı, `UpdateToast`.
+- Otomatik güncelleme: `electron/updater.js` (electron-updater, GitHub Releases). Kendiliğinden kontrol (açılış, saatte bir,
+  internet geri gelince) + arka planda indirme; KURULUM her zaman kullanıcıya sorulur (`UpdatePrompt` penceresi), kapanışta
+  sessiz kurulum yok. Renderer: `window.haku.updates` `{ status, check(reason), install, onStatus }`, `src/hooks/useUpdates.js`,
+  Ayarlar → **Updates** kartı (elle kontrol butonu yok).
 - Yeni sürüm yayınlama: değişiklikler commit edilir, sonra `npm run release -- patch "notlar"`.
 - Promptlarda güncelleme için yeni sunucu/servis önerme; mevcut sistem GitHub Releases'tir.
 

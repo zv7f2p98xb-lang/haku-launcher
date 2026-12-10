@@ -74,6 +74,15 @@
   arkadaş listesinde görünme, üretim CSP'sinde hata yok; güvenlik: başkasının klasörüne yükleme, başkasının yolunu
   atama, `../` yolu ve 600 KB dosya reddedildi. Deneme hesapları: AvTestA_a8ec02, AvTestB_a8ec02 (+ önceki HakuTest1,
   hakutest2) — kullanıcı silecek; B'nin foto dosyasının silindiği doğrulanamadı (Storage → avatars'tan bakılmalı).
+- **Yapıldı (commit edilmedi): tam otomatik güncelleme, kurulum onaylı.** `electron/updater.js`: açılıştan 5 sn
+  sonra, saatte bir ve internet geri gelince (renderer `online` olayı → `updates.check('online')`, 60 sn'de en fazla bir;
+  ana süreçte 30 sn'lik `net.isOnline()` yedeği) kontrol; arka planda indirir; `autoInstallOnAppQuit = false`
+  (sormadan asla kurmaz). Sürüm notları düz metne çevrilip `status.notes`. Arayüz: `UpdateToast` silindi →
+  `UpdatePrompt` (tam ekran onay penceresi: Update now / Later; Minecraft açıkken sormaz, oyun kapanınca sorar;
+  Later → bir sonraki açılışta yeniden sorar). Ayarlar → Updates'te "Check for updates" butonu kaldırıldı; indirilmiş
+  sürüm varsa yalnızca "Restart and update". Test (1.1.1/1.1.2 kopyalarıyla): bağlantı kopup gelince kontrol, indirme,
+  pencere, Later, kapanışta kurulum yok, yeniden açılışta tekrar sorma. "Update now" gerçek kurulumla denenmedi
+  (kurulu Haku'yu kapatırdı; aynı quitAndInstall yolu 1.1.1→1.1.2'de kullanıcıda çalıştı).
 - **Bekleyen karar:** Commit yapılmadı (son commit `2ddeb12`). Kurulum dosyası (`release/`) eski.
 - **Dikkat:** Kurulu Haku Launcher (`%LOCALAPPDATA%\Programs\Haku Launcher`) açıkken tek-örnek
   kilidi yüzünden `npm run dev` Electron'u hemen kapanır. Arayüz testi için yalnızca `vite` +

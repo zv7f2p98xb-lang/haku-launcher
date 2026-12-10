@@ -668,31 +668,35 @@
   },
   "updates": {
     "title": "Updates",
-    "subtitle": "Haku updates itself from its GitHub releases.",
+    "subtitle": "Haku checks for updates automatically and asks before installing.",
     "current": "Version {{version}}",
-    "check": "Check for updates",
     "restart": "Restart and update",
     "states": {
       "unsupported": "Updates work only in the installed app, not in development mode.",
-      "idle": "Checks automatically on start and every 6 hours.",
+      "idle": "Checks automatically when Haku starts and whenever you're back online.",
       "checking": "Checking for updates…",
       "upToDate": "You're on the latest version.",
       "downloading": "Downloading version {{version}}… {{percent}}%",
-      "downloaded": "Version {{version}} is ready. It installs when you restart Haku."
+      "downloaded": "Version {{version}} is downloaded and ready to install."
     },
     "errors": {
       "rateLimit": "GitHub is limiting requests right now. Try again in a little while.",
       "noRelease": "No published release was found on GitHub yet.",
-      "network": "Couldn't reach GitHub. Check your internet connection.",
+      "network": "You're offline. Haku will check again as soon as you're back online.",
       "unknown": "The update check failed. Try again later."
     },
     "busyHint": "Close Minecraft before restarting to update.",
-    "toast": {
-      "title": "Haku {{version}} is ready",
-      "body": "Restart now, or it installs the next time you close Haku.",
-      "bodyBusy": "It installs after you close Minecraft and Haku.",
-      "later": "Later"
-    }
+    "prompt": {
+      "title": "Update available",
+      "body": "Haku {{version}} has been downloaded. Install it now? Haku will close and reopen in a few seconds.",
+      "current": "You have {{version}}",
+      "notes": "What's new",
+      "now": "Update now",
+      "later": "Later",
+      "installing": "Installing…",
+      "waitGame": "Minecraft is running. You'll be asked again when the game closes."
+    },
+    "later": "Not now? You'll be asked again the next time Haku starts."
   },
   "friends": {
     "title": "Friends",

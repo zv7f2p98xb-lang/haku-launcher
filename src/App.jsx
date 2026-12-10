@@ -6,7 +6,7 @@ import GameConsole from './components/GameConsole.jsx';
 import HomeView from './views/HomeView.jsx';
 import VersionsView from './views/VersionsView.jsx';
 import SettingsView from './views/SettingsView.jsx';
-import UpdateToast from './components/UpdateToast.jsx';
+import UpdatePrompt from './components/UpdatePrompt.jsx';
 import { useUpdates } from './hooks/useUpdates.js';
 import { configureSfx, playError, playLaunch, playSuccess } from './audio/sfx.js';
 import ProfilesView from './views/ProfilesView.jsx';
@@ -323,7 +323,7 @@ export default function App() {
           </div>
 
           {consoleOpen && <GameConsole phase={game.phase} onClose={() => setConsoleOpen(false)} />}
-          <UpdateToast updates={updates} gameBusy={game.busy || game.phase === 'running'} />
+          <UpdatePrompt updates={updates} gameBusy={game.busy || game.phase === 'running'} />
 
           {dialog?.type === 'create' && (
             <CreateProfileDialog
