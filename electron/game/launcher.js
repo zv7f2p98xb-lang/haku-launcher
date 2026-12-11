@@ -30,6 +30,7 @@ const {
   readJson,
 } = require('./versions');
 const { resolveJava, findJavaInstallations, probeJava, adoptiumUrl } = require('./java');
+const runtimes = require('./runtimes');
 const { getProfile, profileDir, updateProfile, isProfileBusy } = require('./profiles');
 const { installLoader, isLoaderInstalled, installerPath, installerVersionId } = require('./loaders');
 const lanHost = require('./lan-host');
@@ -404,7 +405,22 @@ function attachGameProcess(proc, client, settings, versionId, profileId, gameDir
 async function pickJava(settings, mcVersion, json) {
   progress('java');
   const required = requiredJavaMajor(mcVersion, json);
-  const java = await resolveJava(settings.javaPath, required);
+  let java = await resolveJava(settings.javaPath, required);
+  // Elle seçilmiş Java'ya dokunulmaz; otomatik algılamada uygun yoksa taşınabilir Java indirilir
+  if (!java.ok && !settings.javaPath && settings.autoJava) {
+    const major = runtimes.runtimeMajorFor(required);
+    log('info', `[Haku]: No suitable Java found; downloading Java ${major} (Eclipse Temurin)…`);
+    progress('javaDownload');
+    try {
+      const installed = await runtimes.installRuntime(major, { onProgress: (received, total) => progress('javaDownload', received, total) });
+      log('info', `[Haku]: Installed Java ${installed.version} to ${installed.dir}`);
+      progress('java');
+      java = await resolveJava('', required);
+    } catch (err) {
+      log('error', `[Haku]: Java download failed: ${err?.message ?? err}`);
+      return { error: 'java', java: { ...java, downloadFailed: err?.code ?? 'unknown' } };
+    }
+  }
   if (!java.ok) {
     log('error', `[Haku]: No suitable Java found (requires Java ${required}+, reason: ${java.reason}).`);
     return { error: 'java', java };
@@ -735,6 +751,37 @@ function registerGameIpc(trustedWindow, windowGetter) {
       const m = Number.isInteger(major) && major >= 8 && major <= 99 ? major : 21;
       await shell.openExternal(adoptiumUrl(m));
       return { ok: true };
+    }),
+  );
+  // Haku'nun yönettiği taşınabilir Java'lar (runtimes/)
+  ipcMain.handle(
+    'game:installJava',
+    guard(async (required) => {
+      const major = runtimes.runtimeMajorFor(Number.isInteger(required) && required >= 8 && required <= 99 ? required : 21);
+      let last = 0;
+      const installed = await runtimes.installRuntime(major, {
+        onProgress: (received, total) => {
+          const now = Date.now();
+          if (now - last < 100 && received < total) return;
+          last = now;
+          send('game:javaProgress', { major, received, total });
+        },
+      });
+      log('info', `[Haku]: Installed Java ${installed.version} to ${installed.dir}`);
+      return { ok: true, major, version: installed.version, path: installed.javaPath };
+    }),
+  );
+  ipcMain.handle('game:listRuntimes', guard(async () => ({ runtimes: await runtimes.listManagedRuntimes() })));
+  ipcMain.handle(
+    'game:removeJava',
+    guard(async (major) => {
+      // Oyun açıkken o Java kullanılıyor olabilir
+      if (state.phase !== 'idle') return { error: 'busy' };
+      const result = await runtimes.removeRuntime(major);
+      // Elle seçilmiş Java buysa otomatik algılamaya dön
+      const dir = path.join(runtimes.runtimesDir(), `temurin-${major}`).toLowerCase() + path.sep;
+      if (getGameSettings().javaPath.toLowerCase().startsWith(dir)) updateGameSettings({ javaPath: '' });
+      return result;
     }),
   );
   ipcMain.handle(

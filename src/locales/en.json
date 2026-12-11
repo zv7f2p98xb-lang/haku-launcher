@@ -51,6 +51,7 @@
       "assetsCopy": "Preparing legacy assets...",
       "launching": "Starting Minecraft...",
       "loader": "Installing mod loader...",
+      "javaDownload": "Downloading Java...",
       "friends": "Setting up friend play..."
     },
     "play": {
@@ -124,8 +125,13 @@
     "java": {
       "title": "Java {{required}} or newer is required",
       "download": "Get Java {{required}}",
+      "install": "Install Java {{required}}",
+      "installing": "Installing Java {{required}}…",
+      "installingPercent": "Installing Java {{required}}… {{percent}}%",
+      "installFailed": "Java couldn't be downloaded. Check your connection and try again.",
+      "downloadFailed": "Automatic Java download failed.",
       "reasons": {
-        "notFound": "No Java installation was found on this computer. Install Java {{required}} (Temurin) and press PLAY again.",
+        "notFound": "No Java installation was found on this computer. Haku can install Java {{required}} for you (portable, only for Haku).",
         "tooOld": "The Java found (Java {{found}}) is too old for this version. Install Java {{required}} or newer.",
         "customInvalid": "The Java path in Settings doesn't work. Choose another one or switch back to automatic detection."
       }
@@ -223,9 +229,20 @@
       "browse": "Browse…",
       "useAuto": "Use automatic",
       "getJava": "Download Java",
+      "autoDownload": "Install Java automatically",
+      "autoDownloadHint": "If no suitable Java is found, Haku downloads Eclipse Temurin into its own folder (runtimes). Nothing is installed system-wide.",
+      "managed": "Haku Java",
+      "managedHint": "Portable Java versions downloaded by Haku. Versions 1.16.5 and older use Java 8; current versions use Java 21 or newer.",
+      "managedBadge": "Haku",
+      "installVersion": "Java {{major}}",
+      "installVersionAria": "Install Java {{major}}",
+      "removeVersion": "Remove Java {{major}}",
+      "installed": "Installed",
+      "installFailed": "Java couldn't be downloaded. Check your connection and try again.",
+      "removeFailed": "Close the game before removing Java.",
       "detected": "Detected installations",
       "rescan": "Scan again",
-      "noneFound": "No Java found. Download Java 21 for current versions, or Java 8 for 1.16.5 and older.",
+      "noneFound": "No Java found. Haku installs the right one automatically when you play, or install one below.",
       "dialog": {
         "title": "Choose javaw.exe",
         "button": "Choose"

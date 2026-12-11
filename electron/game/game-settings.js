@@ -33,6 +33,7 @@ const DEFAULTS = Object.freeze({
   username: '',
   ramMb: 4096,
   javaPath: '', // boş = otomatik algıla
+  autoJava: true, // uygun Java yoksa Adoptium'dan taşınabilir Java indir (runtimes/)
   jvmArgs: '',
   resolution: Object.freeze({ width: 854, height: 480, fullscreen: false }),
   isolateVersions: false,
@@ -67,6 +68,7 @@ function sanitize(raw, base = DEFAULTS) {
     javaPath: javaPath === '' || (path.isAbsolute(javaPath) && /^javaw?(\.exe)?$/i.test(path.basename(javaPath)))
       ? javaPath
       : base.javaPath,
+    autoJava: bool(src.autoJava, base.autoJava),
     jvmArgs: typeof src.jvmArgs === 'string' ? src.jvmArgs.slice(0, 2000) : base.jvmArgs,
     resolution: {
       width: clampInt(res.width, 320, 7680, base.resolution.width),

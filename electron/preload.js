@@ -54,6 +54,11 @@ contextBridge.exposeInMainWorld('haku', {
     chooseJava: (labels) => ipcRenderer.invoke('game:chooseJava', labels),
     /** Adoptium (Temurin) indirme sayfasını tarayıcıda açar */
     openJavaDownload: (major) => ipcRenderer.invoke('game:openJavaDownload', major),
+    /** Haku'nun taşınabilir Java'sı (Temurin, runtimes/) → { ok, major, version, path } | { error } */
+    installJava: (required) => ipcRenderer.invoke('game:installJava', required),
+    listRuntimes: () => ipcRenderer.invoke('game:listRuntimes'),
+    removeJava: (major) => ipcRenderer.invoke('game:removeJava', major),
+    onJavaProgress: subscribe('game:javaProgress'),
     openGameFolder: () => ipcRenderer.invoke('game:openGameFolder'),
 
     /** İndirir ve başlatır. Oyun açılınca → { ok: true }; Java sorunu → { error: 'java', java } */

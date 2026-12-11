@@ -3,6 +3,7 @@ const { execFile } = require('node:child_process');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
+const { managedBinDirs, runtimesDir } = require('./runtimes');
 
 const isWin = process.platform === 'win32';
 const JAVA = isWin ? 'java.exe' : 'java';
@@ -80,6 +81,9 @@ async function candidatePaths() {
   const found = new Set();
   const add = (binDir) => found.add(path.join(binDir, JAVAW));
 
+  // Haku'nun indirdiği taşınabilir Java'lar (runtimes/temurin-<n>)
+  for (const bin of await managedBinDirs()) add(bin);
+
   if (process.env.JAVA_HOME) add(path.join(process.env.JAVA_HOME, 'bin'));
   for (const dir of (process.env.PATH ?? '').split(path.delimiter)) if (dir) add(dir);
 
@@ -120,7 +124,10 @@ async function candidatePaths() {
 async function findJavaInstallations() {
   const probed = await Promise.all((await candidatePaths()).map(probeJava));
   const unique = new Map();
-  for (const j of probed) if (j && !unique.has(j.path.toLowerCase())) unique.set(j.path.toLowerCase(), j);
+  const managedRoot = runtimesDir().toLowerCase() + path.sep;
+  for (const j of probed) {
+    if (j && !unique.has(j.path.toLowerCase())) unique.set(j.path.toLowerCase(), { ...j, managed: j.path.toLowerCase().startsWith(managedRoot) });
+  }
   return [...unique.values()].sort((a, b) => b.major - a.major);
 }
 

@@ -16,6 +16,7 @@ import {
   Play,
   ShieldCheck,
   SlidersHorizontal,
+  Trash2,
   Users,
   Volume2,
   Wand2,
@@ -27,6 +28,7 @@ import { INPUT_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON, SectionTitle, ToggleRow 
 import { BG_BLUR, BG_DIM } from '../hooks/useBackgroundEffects.js';
 import { configureSfx, playLaunch, playNav } from '../audio/sfx.js';
 import UpdatesCard from '../components/UpdatesCard.jsx';
+import { useJavaInstall } from '../hooks/useJavaInstall.js';
 
 export const RAM_MIN = 2;
 // Bilgisayarın belleği bilinmiyorsa (tarayıcıda) kullanılan üst sınır
@@ -555,15 +557,6 @@ function JavaCard({ gameSettings }) {
           <Wand2 className="size-3.5" />
           {t('settings.java.useAuto')}
         </button>
-        <button
-          type="button"
-          onClick={() => gameApi()?.openJavaDownload(21)}
-          disabled={!available}
-          className={SECONDARY_BUTTON}
-        >
-          <Download className="size-3.5" />
-          {t('settings.java.getJava')}
-        </button>
       </div>
 
       {error && (
@@ -572,6 +565,17 @@ function JavaCard({ gameSettings }) {
           {t(`settings.java.errors.${error}`)}
         </p>
       )}
+
+      <div className="mt-5">
+        <ToggleRow
+          label={t('settings.java.autoDownload')}
+          hint={t('settings.java.autoDownloadHint')}
+          checked={settings.autoJava !== false}
+          onChange={(v) => update({ autoJava: v })}
+        />
+      </div>
+
+      <ManagedJava available={available} onChanged={scan} />
 
       <div className="mt-6 border-t border-white/5 pt-5">
         <div className="flex items-center justify-between gap-4">
@@ -608,6 +612,9 @@ function JavaCard({ gameSettings }) {
                     <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-zinc-400" title={j.path}>
                       {j.path}
                     </span>
+                    {j.managed && (
+                      <span className="shrink-0 rounded bg-sky-400/10 px-1.5 py-0.5 text-[10px] font-bold text-sky-300">{t('settings.java.managedBadge')}</span>
+                    )}
                     {!j.is64Bit && <span className="text-[10px] text-amber-300">32-bit</span>}
                     {selected && <CircleCheck className="size-4 shrink-0 text-cyan-300" />}
                   </button>
@@ -617,6 +624,87 @@ function JavaCard({ gameSettings }) {
           </ul>
         )}
       </div>
+    </div>
+  );
+}
+
+const MANAGED_MAJORS = [8, 17, 21, 25];
+
+/** Haku'nun indirdiği taşınabilir Java'lar: kur / kaldır */
+function ManagedJava({ available, onChanged }) {
+  const { t } = useLanguage();
+  const javaInstall = useJavaInstall();
+  const [runtimes, setRuntimes] = useState([]);
+  const [removeError, setRemoveError] = useState(false);
+
+  const load = useCallback(async () => {
+    const res = await gameApi()?.listRuntimes?.();
+    setRuntimes(res?.runtimes ?? []);
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const install = async (major) => {
+    setRemoveError(false);
+    const res = await javaInstall.install(major);
+    if (res?.ok) {
+      await load();
+      onChanged();
+    }
+  };
+  const remove = async (major) => {
+    setRemoveError(false);
+    const res = await gameApi()?.removeJava(major);
+    if (res?.error) setRemoveError(true);
+    await load();
+    onChanged();
+  };
+
+  return (
+    <div className="mt-6 border-t border-white/5 pt-5">
+      <h4 className="text-xs font-semibold tracking-widest text-zinc-400 uppercase">{t('settings.java.managed')}</h4>
+      <p className="mt-1 text-[11px] leading-relaxed text-zinc-500">{t('settings.java.managedHint')}</p>
+      <ul className="mt-3 grid grid-cols-2 gap-2">
+        {MANAGED_MAJORS.map((major) => {
+          const installed = runtimes.find((r) => r.major === major);
+          const busy = javaInstall.installing === major;
+          return (
+            <li key={major} className="flex items-center gap-2 rounded-lg bg-white/[0.03] px-3 py-2">
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs font-bold text-zinc-200">{t('settings.java.installVersion', { major })}</span>
+                <span className="block truncate text-[10px] text-zinc-500" title={installed?.version}>
+                  {installed ? `${t('settings.java.installed')} · ${installed.version}` : busy && javaInstall.percent != null ? `${javaInstall.percent}%` : ''}
+                </span>
+              </span>
+              {installed ? (
+                <button
+                  type="button"
+                  onClick={() => remove(major)}
+                  aria-label={t('settings.java.removeVersion', { major })}
+                  title={t('settings.java.removeVersion', { major })}
+                  className="rounded-md p-1.5 text-zinc-500 transition-colors hover:bg-red-500/10 hover:text-red-300"
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => install(major)}
+                  disabled={!available || javaInstall.installing != null}
+                  aria-label={t('settings.java.installVersionAria', { major })}
+                  title={t('settings.java.installVersionAria', { major })}
+                  className="rounded-md p-1.5 text-cyan-300 transition-colors hover:bg-cyan-400/10 disabled:opacity-40"
+                >
+                  {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Download className="size-3.5" />}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {javaInstall.error && <p className="mt-2 text-[11px] text-red-300">{t('settings.java.installFailed')}</p>}
+      {removeError && <p className="mt-2 text-[11px] text-red-300">{t('settings.java.removeFailed')}</p>}
     </div>
   );
 }

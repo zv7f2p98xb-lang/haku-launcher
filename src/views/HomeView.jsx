@@ -58,7 +58,7 @@ export default function HomeView({
   let detail = null;
   if (progress?.total > 0) {
     detail =
-      stage === 'jar'
+      stage === 'jar' || stage === 'javaDownload'
         ? t('home.downloadSize', { done: Math.round(progress.current / MB), total: Math.round(progress.total / MB) })
         : t('home.fileCount', { done: progress.current, total: progress.total });
   }
@@ -108,6 +108,7 @@ export default function HomeView({
             onDismiss={onDismissAlert}
             onOpenSettings={onOpenSettings}
             onOpenConsole={onOpenConsole}
+            onRetry={onPlay}
           />
 
           <div className="glass flex items-end justify-between gap-6 rounded-2xl p-4 shadow-2xl shadow-black/40">

@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { hasTranslation, useLanguage } from '../i18n/LanguageContext.jsx';
+import { useJavaInstall } from '../hooks/useJavaInstall.js';
 
 const ICONS = {
   outOfMemory: MemoryStick,
@@ -45,6 +46,17 @@ export default function CrashCard({ crash, analysis, onDismiss, onOpenSettings, 
   const { t } = useLanguage();
   const [showLog, setShowLog] = useState(false);
   const [copied, setCopied] = useState(null);
+  const javaInstall = useJavaInstall();
+  // Haku'nun taşınabilir Java'sını kurar; otomatik algılama bir sonraki OYNA'da onu seçer
+  const installJava = async (major) => {
+    const res = await javaInstall.install(major);
+    if (res?.ok) onDismiss();
+  };
+  const javaLabel = (major) => {
+    if (javaInstall.installing == null) return t('game.java.install', { required: major });
+    return javaInstall.percent != null ? t('game.java.installingPercent', { required: major, percent: javaInstall.percent }) : t('game.java.installing', { required: major });
+  };
+  const javaBusy = javaInstall.installing != null;
 
   const reason = analysis?.reason ?? 'unknown';
   const key = (part) => `crash.reasons.${reason}.${part}`;
@@ -71,17 +83,19 @@ export default function CrashCard({ crash, analysis, onDismiss, onOpenSettings, 
     actions.push({
       key: 'java',
       icon: Download,
-      label: t('game.java.download', { required: 8 }),
-      onClick: () => window.haku?.game?.openJavaDownload(8),
+      label: javaLabel(8),
+      busy: javaBusy,
+      onClick: () => installJava(8),
     });
   } else if (analysis?.action === 'java') {
     if (requiredJava) {
       actions.push({
         key: 'java',
         icon: Download,
-        label: t('game.java.download', { required: requiredJava }),
+        label: javaLabel(requiredJava),
+        busy: javaBusy,
         primary: true,
-        onClick: () => window.haku?.game?.openJavaDownload(requiredJava),
+        onClick: () => installJava(requiredJava),
       });
     }
     actions.push({ key: 'settings', icon: Settings, label: t('game.actions.openSettings'), onClick: () => onOpenSettings('java') });
@@ -134,10 +148,11 @@ export default function CrashCard({ crash, analysis, onDismiss, onOpenSettings, 
             </p>
           )}
 
+          {javaInstall.error && <p className="mt-2 text-[11px] text-red-300">{t('game.java.installFailed')}</p>}
           <div className="mt-3 flex flex-wrap gap-2">
-            {actions.map(({ key: k, icon: ActionIcon, label, onClick, primary }) => (
-              <button key={k} type="button" onClick={onClick} className={primary ? PRIMARY : BUTTON}>
-                <ActionIcon className="size-3.5" />
+            {actions.map(({ key: k, icon: ActionIcon, label, onClick, primary, busy }) => (
+              <button key={k} type="button" onClick={onClick} disabled={busy} className={`${primary ? PRIMARY : BUTTON} disabled:cursor-wait disabled:opacity-70`}>
+                {busy ? <Loader2 className="size-3.5 animate-spin" /> : <ActionIcon className="size-3.5" />}
                 {label}
               </button>
             ))}
