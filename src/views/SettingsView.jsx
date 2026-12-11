@@ -6,7 +6,10 @@ import {
   Download,
   Film,
   FolderOpen,
+  Feather,
   Gamepad2,
+  Gauge,
+  Package,
   Layers,
   Loader2,
   MemoryStick,
@@ -709,6 +712,89 @@ function ManagedJava({ available, onChanged }) {
   );
 }
 
+const JVM_PRESET_ICONS = { none: SlidersHorizontal, lowLatency: Gauge, largeModpack: Package, light: Feather };
+
+/** Tek tıkla JVM performans profili; bayraklar başlatmada Java sürümüne ve RAM'e göre üretilir */
+function JvmPresetPicker({ settings, update }) {
+  const { t } = useLanguage();
+  const [info, setInfo] = useState(null);
+  const selected = settings.jvmPreset ?? 'none';
+
+  // RAM, Java ya da argümanlar değişince önizleme yenilenir (kayıttan kısa süre sonra)
+  useEffect(() => {
+    if (!gameApi()?.jvmPresets) return undefined;
+    let alive = true;
+    const timer = setTimeout(async () => {
+      const res = await gameApi().jvmPresets();
+      if (alive && !res?.error) setInfo(res);
+    }, 300);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [settings.ramMb, settings.javaPath, settings.jvmArgs, selected]);
+
+  const current = info?.presets.find((p) => p.id === selected);
+  const options = ['none', 'lowLatency', 'largeModpack', 'light'];
+
+  return (
+    <div>
+      <p className="mb-1.5 text-xs font-medium text-zinc-400">{t('settings.game.jvmPreset.title')}</p>
+      <div role="radiogroup" aria-label={t('settings.game.jvmPreset.title')} className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+        {options.map((id) => {
+          const Icon = JVM_PRESET_ICONS[id];
+          const active = selected === id;
+          const recommended = info?.recommended === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => update({ jvmPreset: id })}
+              className={`relative flex flex-col items-start gap-1 rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                active ? 'border-cyan-400/50 bg-cyan-400/10' : 'border-white/10 bg-white/[0.03] hover:border-cyan-400/30'
+              }`}
+            >
+              <span className="flex w-full items-center gap-1.5">
+                <Icon className={`size-3.5 shrink-0 ${active ? 'text-cyan-300' : 'text-zinc-400'}`} />
+                <span className={`truncate text-xs font-bold ${active ? 'text-cyan-100' : 'text-zinc-200'}`}>{t(`settings.game.jvmPreset.${id}.name`)}</span>
+              </span>
+              <span className="text-[10px] leading-snug text-zinc-500">{t(`settings.game.jvmPreset.${id}.hint`)}</span>
+              {recommended && (
+                <span className="mt-0.5 rounded bg-emerald-400/10 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-emerald-300 uppercase">
+                  {t('settings.game.jvmPreset.recommended')}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {info && selected !== 'none' && current && (
+        <div className="mt-2 rounded-lg border border-white/5 bg-zinc-950/60 px-3 py-2">
+          <p className="text-[10px] text-zinc-500">
+            {t(info.javaAuto ? 'settings.game.jvmPreset.previewAuto' : 'settings.game.jvmPreset.preview', {
+              java: info.javaMajor,
+              ram: Math.round(info.ramMb / 1024),
+              gc: current.gc,
+            })}
+          </p>
+          <p className="mt-1 font-mono text-[10px] leading-relaxed break-all text-zinc-400">{current.args.join(' ')}</p>
+          {current.notes.map((n) => (
+            <p key={n} className="mt-1 text-[10px] text-amber-200/80">
+              {t(`settings.game.jvmPreset.notes.${n}`)}
+            </p>
+          ))}
+        </div>
+      )}
+      {info?.customGc && selected !== 'none' && (
+        <p className="mt-1.5 text-[10px] text-amber-200/80">{t('settings.game.jvmPreset.customGc')}</p>
+      )}
+    </div>
+  );
+}
+
 /** Odaktan çıkınca sınırlara oturtulan sayı kutusu */
 function NumberField({ id, label, value, min, max, onCommit }) {
   const [text, setText] = useState(String(value));
@@ -776,6 +862,8 @@ function GameCard({ gameSettings }) {
           </div>
         </div>
 
+        <JvmPresetPicker settings={settings} update={update} />
+
         <label htmlFor="jvm-args" className="block">
           <span className="mb-1.5 block text-xs font-medium text-zinc-400">{t('settings.game.jvmArgs')}</span>
           <input
@@ -784,7 +872,7 @@ function GameCard({ gameSettings }) {
             onChange={(e) => update({ jvmArgs: e.target.value })}
             spellCheck={false}
             autoComplete="off"
-            placeholder="-XX:+UseG1GC -XX:MaxGCPauseMillis=50"
+            placeholder="-Dfile.encoding=UTF-8"
             className={`${INPUT_CLASS} font-mono text-xs`}
           />
           <span className="mt-1.5 block text-xs text-zinc-500">{t('settings.game.jvmArgsHint')}</span>

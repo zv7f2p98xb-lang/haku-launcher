@@ -31,6 +31,7 @@ const {
 } = require('./versions');
 const { resolveJava, findJavaInstallations, probeJava, adoptiumUrl } = require('./java');
 const runtimes = require('./runtimes');
+const jvmPresets = require('./jvm-presets');
 const { getProfile, profileDir, updateProfile, isProfileBusy } = require('./profiles');
 const { installLoader, isLoaderInstalled, installerPath, installerVersionId } = require('./loaders');
 const lanHost = require('./lan-host');
@@ -430,7 +431,10 @@ async function pickJava(settings, mcVersion, json) {
 }
 
 function baseOptions(root, settings, java, json, mcVersion) {
-  const customArgs = parseJvmArgs(settings.jvmArgs);
+  const jvm = jvmPresets.buildJvmArgs(settings.jvmPreset, parseJvmArgs(settings.jvmArgs), { javaMajor: java.java.major, ramMb: settings.ramMb });
+  if (jvm.applied) log('info', `[Haku]: JVM profile: ${jvm.applied.preset} (${jvm.applied.gc}, ${jvm.applied.count} flags, Java ${java.java.major})`);
+  else if (jvm.skipped === 'customGc') log('info', '[Haku]: JVM profile skipped: your JVM arguments already choose a garbage collector.');
+  const customArgs = jvm.args;
   return {
     root,
     version: { number: mcVersion, type: json.type ?? 'release' },
@@ -769,6 +773,25 @@ function registerGameIpc(trustedWindow, windowGetter) {
       });
       log('info', `[Haku]: Installed Java ${installed.version} to ${installed.dir}`);
       return { ok: true, major, version: installed.version, path: installed.javaPath };
+    }),
+  );
+  // JVM profilleri: seçili Java (elle seçilmişse) ve RAM'e göre bayrak önizlemesi
+  ipcMain.handle(
+    'game:jvmPresets',
+    guard(async () => {
+      const settings = getGameSettings();
+      const custom = settings.javaPath ? await probeJava(settings.javaPath) : null;
+      const javaMajor = custom?.major ?? 21;
+      const ctx = { javaMajor, ramMb: settings.ramMb };
+      const customGc = jvmPresets.buildJvmArgs('light', parseJvmArgs(settings.jvmArgs), ctx).skipped === 'customGc';
+      return {
+        javaMajor,
+        javaAuto: !custom,
+        ramMb: settings.ramMb,
+        customGc,
+        recommended: jvmPresets.recommendedPreset(ctx),
+        presets: jvmPresets.PRESETS.filter((p) => p !== 'none').map((id) => ({ id, ...jvmPresets.presetArgs(id, ctx) })),
+      };
     }),
   );
   ipcMain.handle('game:listRuntimes', guard(async () => ({ runtimes: await runtimes.listManagedRuntimes() })));

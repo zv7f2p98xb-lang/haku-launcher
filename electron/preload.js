@@ -57,6 +57,8 @@ contextBridge.exposeInMainWorld('haku', {
     /** Haku'nun taşınabilir Java'sı (Temurin, runtimes/) → { ok, major, version, path } | { error } */
     installJava: (required) => ipcRenderer.invoke('game:installJava', required),
     listRuntimes: () => ipcRenderer.invoke('game:listRuntimes'),
+    /** JVM profilleri önizlemesi → { javaMajor, javaAuto, ramMb, customGc, recommended, presets: [{ id, args, gc, notes }] } */
+    jvmPresets: () => ipcRenderer.invoke('game:jvmPresets'),
     removeJava: (major) => ipcRenderer.invoke('game:removeJava', major),
     onJavaProgress: subscribe('game:javaProgress'),
     openGameFolder: () => ipcRenderer.invoke('game:openGameFolder'),

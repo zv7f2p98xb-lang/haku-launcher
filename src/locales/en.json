@@ -259,7 +259,25 @@
       "height": "Height",
       "fullscreen": "Start in full screen",
       "jvmArgs": "JVM arguments",
-      "jvmArgsHint": "Optional. Separate arguments with spaces. Memory is set by the RAM slider.",
+      "jvmArgsHint": "Optional, added after the performance profile. Separate arguments with spaces. Memory is set by the RAM slider.",
+      "jvmPreset": {
+        "title": "Performance profile",
+        "recommended": "Recommended",
+        "preview": "For Java {{java}} and {{ram}} GB RAM ({{gc}}):",
+        "previewAuto": "For Java {{java}} and {{ram}} GB RAM ({{gc}}). Adjusted to the Java each version uses when you play:",
+        "customGc": "Your JVM arguments already choose a garbage collector, so the profile won't be applied.",
+        "none": { "name": "Off", "hint": "Java defaults plus your own arguments." },
+        "lowLatency": { "name": "Low latency", "hint": "ZGC: the smoothest frame times. Best with 8 GB+ and Java 21." },
+        "largeModpack": { "name": "Large modpack", "hint": "Tuned G1GC for big modpacks and lots of RAM." },
+        "light": { "name": "Light", "hint": "For low RAM and older PCs." },
+        "notes": {
+          "zgcNeedsJava17": "ZGC needs Java 17 or newer; tuned G1GC is used instead.",
+          "zgcNeedsRam": "ZGC needs at least 4 GB RAM; tuned G1GC is used instead.",
+          "zgcNonGenerational": "On Java 17 ZGC runs without generations; Java 21 is smoother.",
+          "largeNeedsRam": "Large modpacks usually need 6 GB or more. Raise the RAM slider if the game stutters.",
+          "lightManyRam": "You have plenty of RAM; Large modpack or Low latency may run better."
+        }
+      },
       "isolate": "Separate folder per version",
       "isolateHint": "Worlds, settings and mods are kept apart for each version (instances/<version>).",
       "folder": "Game folder",

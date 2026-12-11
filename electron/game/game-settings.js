@@ -2,6 +2,7 @@ const { app } = require('electron');
 const os = require('node:os');
 const path = require('node:path');
 const store = require('../settings-store');
+const { PRESETS: JVM_PRESETS } = require('./jvm-presets');
 
 /**
  * Oyunla ilgili ayarlar haku-settings.json içinde `game` anahtarı altında tutulur.
@@ -35,6 +36,7 @@ const DEFAULTS = Object.freeze({
   javaPath: '', // boş = otomatik algıla
   autoJava: true, // uygun Java yoksa Adoptium'dan taşınabilir Java indir (runtimes/)
   jvmArgs: '',
+  jvmPreset: 'none', // none | lowLatency | largeModpack | light (electron/game/jvm-presets.js)
   resolution: Object.freeze({ width: 854, height: 480, fullscreen: false }),
   isolateVersions: false,
   showSnapshots: false,
@@ -69,6 +71,7 @@ function sanitize(raw, base = DEFAULTS) {
       ? javaPath
       : base.javaPath,
     autoJava: bool(src.autoJava, base.autoJava),
+    jvmPreset: JVM_PRESETS.includes(src.jvmPreset) ? src.jvmPreset : base.jvmPreset,
     jvmArgs: typeof src.jvmArgs === 'string' ? src.jvmArgs.slice(0, 2000) : base.jvmArgs,
     resolution: {
       width: clampInt(res.width, 320, 7680, base.resolution.width),
