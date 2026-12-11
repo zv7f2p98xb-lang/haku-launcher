@@ -245,3 +245,4 @@
     attachment=null (yalnızca metin görünür); gönderilmiş eki değiştirme (gönderen/alıcı) → 0 satır; uygulamadan
     geçersiz ek → invalidShare. Gerçek uygulamada (B, ayrı veri klasörü) kart → Install → Open profile → seçiciden geri
     gönderme çalıştı. **Kullanıcı yapacak:** Confirm email'i geri aç, PkA/PkB/PkC_l1gzy3 hesaplarını sil.
+- 2026-12-11: v1.1.6 yayınlandı (mesajla mod paketi paylaşımı).
