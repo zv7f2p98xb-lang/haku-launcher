@@ -43,8 +43,6 @@ export default function useLiveBackground() {
   /** labels: seçili dildeki diyalog metinleri { title, button, filter } */
   const choose = useCallback((labels) => run(() => api.choose(labels)), [run]);
   const reset = useCallback(() => run(() => api.reset()), [run]);
-  /** Haku Galerisi bir duvar kağıdı uyguladı / sildi: { url, name, kind, galleryId } | null */
-  const setBackground = useCallback((bg) => setCustom(bg ?? null), []);
 
   return {
     src: custom?.url ?? DEFAULT_BACKGROUND,
@@ -55,6 +53,5 @@ export default function useLiveBackground() {
     error,
     choose,
     reset,
-    setBackground,
   };
 }

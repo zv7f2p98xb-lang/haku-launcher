@@ -8,7 +8,6 @@ const { Readable } = require('node:stream');
  *
  * Yalnızca şu dosyalar sunulur:
  *   haku-media://background/<dosya-adı>            → userData/backgrounds
- *   haku-media://gallery/<dosya-adı>               → userData/wallpapers (Haku Galerisi, electron/gallery.js)
  *   haku-media://screenshot/<kapsam>/<dosya-adı>   → oyun klasörlerindeki screenshots (game/screenshots.js)
  * Video ileri sarma ve döngü için HTTP Range (206) istekleri desteklenir.
  */
@@ -25,7 +24,6 @@ const ALLOWED_EXTENSIONS = new Set(Object.keys(MIME_TYPES));
 const SAFE_NAME = /^[A-Za-z0-9._-]+$/;
 
 const backgroundsDir = () => path.join(app.getPath('userData'), 'backgrounds');
-const galleryDir = () => path.join(app.getPath('userData'), 'wallpapers');
 
 /** app 'ready' olmadan ÖNCE çağrılmalı. */
 function registerMediaScheme() {
@@ -46,13 +44,13 @@ async function serveMedia(request) {
     const { serveScreenshot } = require('./game/screenshots');
     return (await serveScreenshot(url)) ?? notFound();
   }
-  if (url.host !== 'background' && url.host !== 'gallery') return notFound();
+  if (url.host !== 'background') return notFound();
 
   const name = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
   const mime = MIME_TYPES[path.extname(name).toLowerCase()];
   if (!SAFE_NAME.test(name) || name.startsWith('.') || !mime) return notFound();
 
-  const filePath = path.join(url.host === 'gallery' ? galleryDir() : backgroundsDir(), name);
+  const filePath = path.join(backgroundsDir(), name);
   let size;
   try {
     const stat = await fs.promises.stat(filePath);
@@ -118,7 +116,6 @@ module.exports = {
   MEDIA_SCHEME,
   ALLOWED_EXTENSIONS,
   backgroundsDir,
-  galleryDir,
   registerMediaScheme,
   handleMediaProtocol,
 };

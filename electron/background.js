@@ -1,24 +1,18 @@
-const { dialog, ipcMain } = require('electron');
+const { app, dialog, ipcMain } = require('electron');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const store = require('./settings-store');
-const { MEDIA_SCHEME, ALLOWED_EXTENSIONS, backgroundsDir, galleryDir } = require('./media-protocol');
+const { MEDIA_SCHEME, ALLOWED_EXTENSIONS, backgroundsDir } = require('./media-protocol');
 
 const MAX_BYTES = 1024 * 1024 * 1024; // 1 GB
 const STORE_KEY = 'background';
 
 /** Kayıtlı arka planı renderer'ın kullanacağı biçime çevirir. */
-// Kayıt: { file, originalName } (kendi videon) ya da { kind: 'gallery', id, file, originalName } (Haku Galerisi)
-const isGallery = (entry) => entry?.kind === 'gallery';
-const dirFor = (entry) => (isGallery(entry) ? galleryDir() : backgroundsDir());
-
 function toDto(entry) {
   if (!entry) return null;
   return {
-    url: `${MEDIA_SCHEME}://${isGallery(entry) ? 'gallery' : 'background'}/${encodeURIComponent(entry.file)}`,
+    url: `${MEDIA_SCHEME}://background/${encodeURIComponent(entry.file)}`,
     name: entry.originalName,
-    kind: isGallery(entry) ? 'gallery' : 'custom',
-    galleryId: isGallery(entry) ? entry.id : null,
   };
 }
 
@@ -27,7 +21,7 @@ async function currentEntry() {
   const entry = store.get(STORE_KEY);
   if (!entry?.file) return null;
   try {
-    await fsp.access(path.join(dirFor(entry), path.basename(entry.file)));
+    await fsp.access(path.join(backgroundsDir(), entry.file));
     return entry;
   } catch {
     store.set(STORE_KEY, null);
@@ -93,7 +87,19 @@ async function resetBackground() {
  * @param {(event: Electron.IpcMainInvokeEvent) => Electron.BrowserWindow | null} trustedWindow
  *   Mesaj ana penceremizden geldiyse o pencereyi, değilse null döndürür.
  */
+/**
+ * Haku Galerisi kaldırıldı: 1.1.15–1.1.16'dan kalan indirmeleri ve kayıtları temizler.
+ * Galeriden seçilmiş arka plan, dosyası backgrounds klasöründe olmadığı için currentEntry ile varsayılana döner.
+ */
+async function removeGalleryLeftovers() {
+  if (store.get('background')?.kind === 'gallery') store.set(STORE_KEY, null);
+  if (store.get('gallery') != null) store.set('gallery', null);
+  if (store.get('galleryInstalled') != null) store.set('galleryInstalled', null);
+  await fsp.rm(path.join(app.getPath('userData'), 'wallpapers'), { recursive: true, force: true }).catch(() => {});
+}
+
 function registerBackgroundIpc(trustedWindow) {
+  removeGalleryLeftovers();
   const guard = (handler) => async (event, ...args) => {
     const win = trustedWindow(event);
     if (!win) return { error: 'unauthorized' };
@@ -110,28 +116,4 @@ function registerBackgroundIpc(trustedWindow) {
   ipcMain.handle('background:reset', guard(resetBackground));
 }
 
-/** Galeriden indirilmiş bir videoyu arka plan yapar (dosya galeri klasöründe kalır) */
-function applyGalleryBackground({ id, file, name }) {
-  const entry = { kind: 'gallery', id, file, originalName: name };
-  store.set(STORE_KEY, entry);
-  // Önceki kendi videon artık kullanılmıyor
-  cleanBackgrounds().catch(() => {});
-  return toDto(entry);
-}
-
-/** Kayıtlı arka plan (dosya kontrolü yapmadan): { kind, id, file } | null */
-function currentBackground() {
-  const entry = store.get(STORE_KEY);
-  if (!entry?.file) return null;
-  return { kind: isGallery(entry) ? 'gallery' : 'custom', id: entry.id ?? null, file: entry.file };
-}
-
-/** Galeri öğesi siliniyorsa ve etkin arka plansa varsayılana dön. Değiştiyse null, değilse undefined döner. */
-function resetIfGallery(id) {
-  const entry = store.get(STORE_KEY);
-  if (!isGallery(entry) || entry.id !== id) return undefined;
-  store.set(STORE_KEY, null);
-  return null;
-}
-
-module.exports = { registerBackgroundIpc, applyGalleryBackground, currentBackground, resetIfGallery };
+module.exports = { registerBackgroundIpc };

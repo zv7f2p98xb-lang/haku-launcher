@@ -27,7 +27,6 @@ import {
 import { hasTranslation, useLanguage } from '../i18n/LanguageContext.jsx';
 import ProgressBar from '../components/ProgressBar.jsx';
 import AccountsCard from '../components/AccountsCard.jsx';
-import WallpaperGallery from '../components/WallpaperGallery.jsx';
 import { INPUT_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON, SectionTitle, ToggleRow } from '../components/ui.jsx';
 import { BG_BLUR, BG_DIM } from '../hooks/useBackgroundEffects.js';
 import { configureSfx, playLaunch, playNav } from '../audio/sfx.js';
@@ -379,7 +378,7 @@ function BackgroundCard({ background, effects }) {
             style={{ backgroundColor: `rgba(9, 12, 16, ${effects.dim / 100})` }}
           />
           <span className="absolute bottom-1.5 left-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-200 backdrop-blur">
-            {custom?.kind === 'gallery' ? t('settings.background.badgeGallery') : custom ? t('settings.background.badgeCustom') : t('settings.background.badgeDefault')}
+            {custom ? t('settings.background.badgeCustom') : t('settings.background.badgeDefault')}
           </span>
         </div>
 
@@ -388,7 +387,7 @@ function BackgroundCard({ background, effects }) {
             {custom ? custom.name : DEFAULT_BG_FILENAME}
           </p>
           <p className="mt-0.5 text-xs text-zinc-500">
-            {custom?.kind === 'gallery' ? t('settings.background.galleryDescription') : custom ? t('settings.background.customDescription') : t('settings.background.defaultDescription')}
+            {custom ? t('settings.background.customDescription') : t('settings.background.defaultDescription')}
           </p>
 
           <div className="mt-4 flex flex-wrap gap-2">
@@ -421,8 +420,6 @@ function BackgroundCard({ background, effects }) {
           {!available && <p className="mt-3 text-xs text-zinc-500">{t('settings.background.desktopOnly')}</p>}
         </div>
       </div>
-
-      <WallpaperGallery background={background} />
 
       <BackgroundEffects effects={effects} />
     </div>

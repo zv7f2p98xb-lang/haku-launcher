@@ -2,7 +2,6 @@ const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('node:path');
 const { registerMediaScheme, handleMediaProtocol } = require('./media-protocol');
 const { registerBackgroundIpc } = require('./background');
-const { registerGalleryIpc } = require('./gallery');
 const { registerGameIpc } = require('./game/launcher');
 const { registerContentIpc } = require('./game/content-ipc');
 const { registerAccountIpc } = require('./game/account-ipc');
@@ -114,8 +113,6 @@ function registerIpcHandlers() {
   ipcMain.handle('window:isFullscreen', (event) => Boolean(trustedWindow(event)?.isFullScreen()));
 
   registerBackgroundIpc(trustedWindow);
-  // Haku Galerisi: küratörlü canlı duvar kağıtları (GitHub'dan, SHA-256 doğrulamalı)
-  registerGalleryIpc(trustedWindow);
   // Minecraft: sürüm listesi, Java kontrolü, indirme/başlatma, onarım ve loglar (electron/game/)
   registerGameIpc(trustedWindow, () => mainWindow);
   registerContentIpc(trustedWindow, () => mainWindow);

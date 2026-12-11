@@ -33,22 +33,6 @@ contextBridge.exposeInMainWorld('haku', {
     /** → { background: null } | { error: hataKodu } */
     reset: () => ipcRenderer.invoke('background:reset'),
   },
-  gallery: {
-    /** → { items: [{ id, name, description, author, license, tags, duration, size, thumbnail, installed, updateAvailable, active }], stale, error } */
-    list: () => ipcRenderer.invoke('gallery:list'),
-    /** İndirir ve doğrular → { ok } | { error } ; ilerleme onProgress ile gelir */
-    download: (id) => ipcRenderer.invoke('gallery:download', id),
-    cancel: (id) => ipcRenderer.invoke('gallery:cancel', id),
-    /** → { background } | { error } */
-    apply: (id) => ipcRenderer.invoke('gallery:apply', id),
-    /** → { ok, background? } (etkin arka plansa varsayılana döner) */
-    remove: (id) => ipcRenderer.invoke('gallery:remove', id),
-    onProgress: (cb) => {
-      const handler = (_e, p) => cb(p);
-      ipcRenderer.on('gallery:progress', handler);
-      return () => ipcRenderer.removeListener('gallery:progress', handler);
-    },
-  },
   // Hata durumunda tüm çağrılar { error: kod, detail? } döner; kodlar arayüzde çevrilir.
   game: {
     /** → { settings, gameDir } */
