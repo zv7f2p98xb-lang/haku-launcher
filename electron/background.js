@@ -2,17 +2,23 @@ const { dialog, ipcMain } = require('electron');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const store = require('./settings-store');
-const { MEDIA_SCHEME, ALLOWED_EXTENSIONS, backgroundsDir } = require('./media-protocol');
+const { MEDIA_SCHEME, ALLOWED_EXTENSIONS, backgroundsDir, galleryDir } = require('./media-protocol');
 
 const MAX_BYTES = 1024 * 1024 * 1024; // 1 GB
 const STORE_KEY = 'background';
 
 /** Kayıtlı arka planı renderer'ın kullanacağı biçime çevirir. */
+// Kayıt: { file, originalName } (kendi videon) ya da { kind: 'gallery', id, file, originalName } (Haku Galerisi)
+const isGallery = (entry) => entry?.kind === 'gallery';
+const dirFor = (entry) => (isGallery(entry) ? galleryDir() : backgroundsDir());
+
 function toDto(entry) {
   if (!entry) return null;
   return {
-    url: `${MEDIA_SCHEME}://background/${encodeURIComponent(entry.file)}`,
+    url: `${MEDIA_SCHEME}://${isGallery(entry) ? 'gallery' : 'background'}/${encodeURIComponent(entry.file)}`,
     name: entry.originalName,
+    kind: isGallery(entry) ? 'gallery' : 'custom',
+    galleryId: isGallery(entry) ? entry.id : null,
   };
 }
 
@@ -21,7 +27,7 @@ async function currentEntry() {
   const entry = store.get(STORE_KEY);
   if (!entry?.file) return null;
   try {
-    await fsp.access(path.join(backgroundsDir(), entry.file));
+    await fsp.access(path.join(dirFor(entry), path.basename(entry.file)));
     return entry;
   } catch {
     store.set(STORE_KEY, null);
@@ -104,4 +110,28 @@ function registerBackgroundIpc(trustedWindow) {
   ipcMain.handle('background:reset', guard(resetBackground));
 }
 
-module.exports = { registerBackgroundIpc };
+/** Galeriden indirilmiş bir videoyu arka plan yapar (dosya galeri klasöründe kalır) */
+function applyGalleryBackground({ id, file, name }) {
+  const entry = { kind: 'gallery', id, file, originalName: name };
+  store.set(STORE_KEY, entry);
+  // Önceki kendi videon artık kullanılmıyor
+  cleanBackgrounds().catch(() => {});
+  return toDto(entry);
+}
+
+/** Kayıtlı arka plan (dosya kontrolü yapmadan): { kind, id, file } | null */
+function currentBackground() {
+  const entry = store.get(STORE_KEY);
+  if (!entry?.file) return null;
+  return { kind: isGallery(entry) ? 'gallery' : 'custom', id: entry.id ?? null, file: entry.file };
+}
+
+/** Galeri öğesi siliniyorsa ve etkin arka plansa varsayılana dön. Değiştiyse null, değilse undefined döner. */
+function resetIfGallery(id) {
+  const entry = store.get(STORE_KEY);
+  if (!isGallery(entry) || entry.id !== id) return undefined;
+  store.set(STORE_KEY, null);
+  return null;
+}
+
+module.exports = { registerBackgroundIpc, applyGalleryBackground, currentBackground, resetIfGallery };

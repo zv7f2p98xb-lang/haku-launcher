@@ -374,7 +374,9 @@
         "tooLarge": "The video can't be larger than 1 GB.",
         "unauthorized": "Unauthorized request.",
         "unknown": "Something went wrong while processing the background."
-      }
+      },
+      "badgeGallery": "Gallery",
+      "galleryDescription": "From the Haku Gallery."
     },
     "nav": {
       "title": "On this page",
@@ -1042,6 +1044,36 @@
       "bodyServer": "Join me on {{name}}!",
       "join": "Join",
       "needsProfile": "You need a {{loader}} {{version}} profile to join. Ask for the modpack."
+    }
+  },
+  "gallery": {
+    "title": "Haku Gallery",
+    "subtitle": "Live wallpapers made for Haku. Download one and it plays on the home screen.",
+    "refresh": "Refresh gallery",
+    "stale": "Couldn't reach the gallery. Showing the last saved list.",
+    "inUse": "In use",
+    "downloaded": "Downloaded",
+    "download": "Download",
+    "update": "Update",
+    "apply": "Use",
+    "cancel": "Cancel download",
+    "remove": "Delete {{name}}",
+    "downloading": "Downloading {{percent}}%",
+    "seconds": "{{count}} s loop",
+    "errors": {
+      "empty": "The gallery is empty right now.",
+      "desktopOnly": "The gallery is only available in the desktop app.",
+      "network": "Couldn't reach the gallery. Check your connection.",
+      "notFound": "This wallpaper isn't available anymore.",
+      "badManifest": "The gallery list couldn't be read.",
+      "tooLarge": "The file is larger than expected.",
+      "verifyFailed": "The download didn't pass the safety check and was deleted.",
+      "busy": "Already downloading.",
+      "notInstalled": "Download the wallpaper first.",
+      "invalidInput": "Invalid request.",
+      "unauthorized": "Unauthorized request.",
+      "unknown": "Something went wrong.",
+      "canceled": "Download canceled."
     }
   }
 }
