@@ -19,7 +19,8 @@
     "settings": "Settings",
     "profiles": "Profiles",
     "library": "Library",
-    "friends": "Friends"
+    "friends": "Friends",
+    "community": "Community"
   },
   "common": {
     "minecraftVersion": "Minecraft {{version}}",
@@ -1075,5 +1076,177 @@
       "unknown": "Something went wrong.",
       "canceled": "Download canceled."
     }
+  },
+  "community": {
+    "title": "Community",
+    "subtitle": "Share mods, screenshots and questions with every Haku player.",
+    "signIn": {
+      "title": "Sign in to join the community",
+      "body": "Use your Haku account from the Friends tab to read and share posts.",
+      "button": "Go to Friends"
+    },
+    "filter": {
+      "label": "Post type",
+      "all": "All",
+      "discussion": "Discussions",
+      "question": "Questions",
+      "showcase": "Showcase",
+      "mod": "Mods"
+    },
+    "sort": {
+      "new": "New",
+      "top": "Top this week"
+    },
+    "kinds": {
+      "discussion": "Discussion",
+      "question": "Question",
+      "showcase": "Showcase",
+      "mod": "Mod"
+    },
+    "loaders": {
+      "vanilla": "Vanilla",
+      "fabric": "Fabric",
+      "quilt": "Quilt",
+      "forge": "Forge",
+      "neoforge": "NeoForge"
+    },
+    "time": {
+      "now": "just now",
+      "minutes": "{{count}}m ago",
+      "hours": "{{count}}h ago",
+      "days": "{{count}}d ago"
+    },
+    "newPost": "New Post",
+    "search": "Search posts",
+    "clearTag": "Clear tag filter",
+    "refresh": "Refresh",
+    "retry": "Try Again",
+    "loadMore": "Load More",
+    "empty": {
+      "title": "Nothing here yet",
+      "body": "Be the first to share something."
+    },
+    "bannedNotice": "Your account can't post in the community right now.",
+    "unknownUser": "Unknown player",
+    "friend": "Friend",
+    "addFriend": "Add {{name}} as a friend",
+    "friendRequested": "Friend request sent to {{name}}.",
+    "edited": "edited",
+    "hidden": "Hidden",
+    "solved": "Solved",
+    "menu": "Post options",
+    "block": "Block {{name}}",
+    "blocked": "You won't see posts from {{name}} anymore.",
+    "delete": "Delete",
+    "confirmDelete": "Delete this post? This can't be undone.",
+    "showMore": "Show more",
+    "showLess": "Show less",
+    "openImage": "Open image {{index}}",
+    "imageViewer": "Image viewer",
+    "like": "Like, {{count}} likes",
+    "comments": {
+      "toggle": "Comments, {{count}}",
+      "empty": "No comments yet.",
+      "placeholder": "Write a comment",
+      "answerPlaceholder": "Write an answer",
+      "send": "Send comment",
+      "solution": "Solution",
+      "mark": "Mark as solution",
+      "unmark": "Remove solution"
+    },
+    "jar": {
+      "warning": "Mods uploaded by players aren't reviewed. Only install mods from people you trust.",
+      "install": "Install",
+      "profile": "Profile to install into",
+      "chooseProfile": "Choose a profile",
+      "noProfiles": "No compatible profile",
+      "installed": "Added to {{name}}.",
+      "already": "Already in this profile."
+    },
+    "pack": {
+      "items": "{{count}} items",
+      "install": "Install as Profile",
+      "installed": "Profile created.",
+      "installedMissing": "Profile created. {{count}} items couldn't be found."
+    },
+    "compose": {
+      "title": "New Post",
+      "kind": "Post type",
+      "titlePlaceholder": "Title",
+      "bodyPlaceholder": "What do you want to share?",
+      "tagsPlaceholder": "Tags (up to 5, like fabric optimization)",
+      "badTag": "\"{{tag}}\" isn't a valid tag. Use letters, numbers and dashes, up to 5 tags.",
+      "hint": {
+        "discussion": "Start a conversation about anything Minecraft.",
+        "question": "Ask for help. You can mark the best answer as the solution.",
+        "showcase": "Show off a build or a screenshot. Add at least one image.",
+        "mod": "Share a mod you made, or a modpack from one of your profiles."
+      },
+      "source": {
+        "jar": "Upload a .jar",
+        "pack": "Share a profile"
+      },
+      "chooseJar": "Choose .jar File",
+      "changeJar": "Change",
+      "jarRules": "Fabric, Quilt, Forge or NeoForge mods, up to 25 MB. Only upload mods you made or are allowed to share.",
+      "addImages": "Add",
+      "removeImage": "Remove image",
+      "imageRules": "Up to 4 images. Location data is removed.",
+      "public": "Everyone on Haku can see this post.",
+      "publish": "Publish"
+    },
+    "report": {
+      "action": "Report",
+      "title": "Report",
+      "reason": "Reason",
+      "details": "Details (optional)",
+      "submit": "Send Report",
+      "sent": "Thanks. A moderator will review it.",
+      "reasons": {
+        "spam": "Spam",
+        "harassment": "Harassment or hate",
+        "inappropriate": "Inappropriate content",
+        "malware": "Malware or a harmful file",
+        "other": "Something else"
+      }
+    },
+    "admin": {
+      "open": "Reports",
+      "title": "Open Reports",
+      "empty": "No open reports.",
+      "hide": "Hide",
+      "unhide": "Unhide",
+      "dismiss": "Dismiss",
+      "ban": "Ban Author",
+      "confirmBan": "Ban {{name}} from the community? Their posts will be hidden.",
+      "reportedBy": "reported by {{name}} ({{count}} open)",
+      "commentOn": "Comment on \"{{title}}\"",
+      "author": "Author: {{name}}"
+    },
+    "errors": {
+      "notConfigured": "The community isn't set up yet.",
+      "notSignedIn": "Sign in to continue.",
+      "network": "Couldn't reach the server. Check your connection.",
+      "invalidInput": "Something in the post isn't valid.",
+      "rateLimit": "You're posting too fast. Try again in a few minutes.",
+      "notSetUp": "The community isn't set up on the server yet.",
+      "banned": "Your account can't do that right now.",
+      "notAuthor": "Only the author can do that.",
+      "notAdmin": "Only moderators can do that.",
+      "notFound": "This post isn't available anymore.",
+      "imageInvalid": "That image couldn't be read.",
+      "imageTooLarge": "That image is too large.",
+      "tooManyImages": "You can add up to 4 images.",
+      "jarInvalid": "That file isn't a Fabric, Quilt, Forge or NeoForge mod.",
+      "jarTooLarge": "Mods can't be larger than 25 MB.",
+      "verifyFailed": "The download didn't match the uploaded file and was discarded.",
+      "alreadyReported": "You already reported this.",
+      "uploadExpired": "Your selected files expired. Choose them again.",
+      "noProfile": "Choose a profile first.",
+      "unauthorized": "Unauthorized request.",
+      "unknown": "Something went wrong."
+    },
+    "prevImage": "Previous image",
+    "nextImage": "Next image"
   }
 }

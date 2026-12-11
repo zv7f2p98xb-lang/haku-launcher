@@ -214,6 +214,34 @@ contextBridge.exposeInMainWorld('haku', {
    * Haku hesabı ve arkadaşlar. Hatalar { error, message } döner.
    * getSession → { user: { id, email, username, avatarUrl } | null, configured, offline?, avatars? }
    */
+  community: {
+    /** opts: { kind, tag, query, authorId, before, sort, offset } → { posts, hasMore, isAdmin, banned } */
+    feed: (opts) => ipcRenderer.invoke('community:feed', opts),
+    post: (id) => ipcRenderer.invoke('community:post', id),
+    /** → { images: [{ id, preview, width, height }] } | { canceled } */
+    pickImages: (already) => ipcRenderer.invoke('community:pickImages', already),
+    /** → { jar: { id, fileName, size, sha256, modName, modVersion, loaders } } | { canceled } */
+    pickJar: () => ipcRenderer.invoke('community:pickJar'),
+    discardUpload: (id) => ipcRenderer.invoke('community:discardUpload', id),
+    /** input: { kind, title, body, tags, imageIds, jarId?, pack? } → { post } */
+    create: (input) => ipcRenderer.invoke('community:create', input),
+    edit: (id, input) => ipcRenderer.invoke('community:edit', id, input),
+    remove: (id) => ipcRenderer.invoke('community:delete', id),
+    like: (id, like) => ipcRenderer.invoke('community:like', id, like),
+    comments: (postId) => ipcRenderer.invoke('community:comments', postId),
+    comment: (postId, body) => ipcRenderer.invoke('community:comment', postId, body),
+    deleteComment: (id) => ipcRenderer.invoke('community:deleteComment', id),
+    solve: (postId, commentId) => ipcRenderer.invoke('community:solve', postId, commentId),
+    /** target: { postId } | { commentId } */
+    report: (target, reason) => ipcRenderer.invoke('community:report', target, reason),
+    blocked: () => ipcRenderer.invoke('community:blocked'),
+    block: (userId, block) => ipcRenderer.invoke('community:block', userId, block),
+    installJar: (postId, profileId) => ipcRenderer.invoke('community:installJar', postId, profileId),
+    adminReports: () => ipcRenderer.invoke('community:adminReports'),
+    adminHide: (target, hidden) => ipcRenderer.invoke('community:adminHide', target, hidden),
+    adminResolve: (id) => ipcRenderer.invoke('community:adminResolve', id),
+    adminBan: (userId, reason, ban) => ipcRenderer.invoke('community:adminBan', userId, reason, ban),
+  },
   social: {
     getSession: () => ipcRenderer.invoke('social:getSession'),
     checkUsername: (username) => ipcRenderer.invoke('social:checkUsername', username),

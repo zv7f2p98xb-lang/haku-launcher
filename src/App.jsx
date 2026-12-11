@@ -12,6 +12,7 @@ import { configureSfx, playError, playLaunch, playSuccess } from './audio/sfx.js
 import ProfilesView from './views/ProfilesView.jsx';
 import LibraryView from './views/LibraryView.jsx';
 import FriendsView from './views/FriendsView.jsx';
+import CommunityView from './views/CommunityView.jsx';
 import { useSocial } from './hooks/useSocial.js';
 import CreateProfileDialog from './components/CreateProfileDialog.jsx';
 import ImportModpackDialog from './components/ImportModpackDialog.jsx';
@@ -315,6 +316,7 @@ export default function App() {
                 }
               />
             )}
+            {tab === 'community' && <CommunityView social={social} profiles={profiles} onGoToFriends={() => setTab('friends')} />}
             {tab === 'friends' && (
               <FriendsView
                 social={social}

@@ -10,6 +10,7 @@ const { registerQolIpc } = require('./game/qol-ipc');
 const { isAllowedLoginNavigation } = require('./game/accounts');
 const { registerUpdaterIpc } = require('./updater');
 const { registerSocialIpc } = require('./social');
+const { registerCommunityIpc } = require('./social/community');
 
 const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL;
 const isDev = !app.isPackaged && Boolean(DEV_SERVER_URL);
@@ -126,6 +127,8 @@ function registerIpcHandlers() {
   registerUpdaterIpc(trustedWindow, () => mainWindow);
   // Haku hesabı ve arkadaşlar (Supabase; istekler yalnızca ana süreçte)
   registerSocialIpc(trustedWindow);
+  // Community: herkese açık gönderi akışı
+  registerCommunityIpc(trustedWindow);
 }
 
 function hardenSecurity() {

@@ -1,4 +1,4 @@
-import { Boxes, House, Images, Layers, Settings, TerminalSquare, Users } from 'lucide-react';
+import { Boxes, House, Images, Layers, MessagesSquare, Settings, TerminalSquare, Users } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext.jsx';
 import { playNav } from '../audio/sfx.js';
 
@@ -12,6 +12,7 @@ export const TABS = [
   { id: 'versions', icon: Layers },
   { id: 'profiles', icon: Boxes },
   { id: 'library', icon: Images },
+  { id: 'community', icon: MessagesSquare },
   { id: 'friends', icon: Users },
   { id: 'settings', icon: Settings },
 ];
