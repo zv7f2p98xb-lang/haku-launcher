@@ -137,6 +137,16 @@ contextBridge.exposeInMainWorld('haku', {
     setCape: (uuid, capeId) => ipcRenderer.invoke('skins:setCape', uuid, capeId),
     setOffline: (fileId, variant) => ipcRenderer.invoke('skins:setOffline', fileId, variant),
   },
+  /** Skin dolabı: kayıtlı skinler, profillere bağlama ('*' = diğer profiller), hesaba giydirme */
+  wardrobe: {
+    list: () => ipcRenderer.invoke('wardrobe:list'),
+    add: (fileId, name, variant) => ipcRenderer.invoke('wardrobe:add', fileId, name, variant),
+    saveCurrent: (uuid, name) => ipcRenderer.invoke('wardrobe:saveCurrent', uuid, name),
+    update: (id, patch) => ipcRenderer.invoke('wardrobe:update', id, patch),
+    remove: (id) => ipcRenderer.invoke('wardrobe:remove', id),
+    bind: (profileId, id) => ipcRenderer.invoke('wardrobe:bind', profileId, id),
+    wear: (uuid, id) => ipcRenderer.invoke('wardrobe:wear', uuid, id),
+  },
   servers: {
     list: () => ipcRenderer.invoke('servers:list'),
     add: (entry) => ipcRenderer.invoke('servers:add', entry),

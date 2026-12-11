@@ -10,6 +10,7 @@ const LEVEL_STYLES = {
   debug: 'text-zinc-500',
   game: 'text-zinc-300',
   error: 'text-red-300',
+  warn: 'text-amber-300',
 };
 
 /** Canlı oyun logları. Açıkken main'den gelen loglara abone olur; kapalıyken hiçbir şey dinlemez. */

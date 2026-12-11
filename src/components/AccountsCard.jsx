@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { CircleAlert, CircleCheck, ImageUp, Loader2, LogOut, RotateCcw, ShieldAlert, User, Users } from 'lucide-react';
 import { hasTranslation, useLanguage } from '../i18n/LanguageContext.jsx';
 import { PRIMARY_BUTTON, SECONDARY_BUTTON, SectionTitle } from './ui.jsx';
+import SkinWardrobe from './SkinWardrobe.jsx';
 
 const skinApi = () => window.haku?.skins;
 // three.js büyük: 3D görüntüleyici yalnızca hesaplar kartı açılınca yüklenir
@@ -31,6 +32,7 @@ export function MicrosoftLogo({ className = 'size-4' }) {
 export default function AccountsCard({ accounts, username, onUsernameChange, usernameError }) {
   const { t } = useLanguage();
   const [error, setError] = useState(null);
+  const [skinVersion, setSkinVersion] = useState(0); // dolaptan giyilince 3D önizleme yenilensin
   const activeId = accounts.active;
 
   const signIn = async () => {
@@ -57,7 +59,7 @@ export default function AccountsCard({ accounts, username, onUsernameChange, use
       )}
 
       <div className="mt-5 flex gap-5">
-        <SkinPanel key={activeId} accountId={activeId} onSignIn={signIn} />
+        <SkinPanel key={`${activeId}-${skinVersion}`} accountId={activeId} onSignIn={signIn} />
 
         <div className="min-w-0 flex-1 space-y-2">
           {/* Offline hesap */}
@@ -103,6 +105,8 @@ export default function AccountsCard({ accounts, username, onUsernameChange, use
           )}
         </div>
       </div>
+
+      <SkinWardrobe key={activeId} accountId={activeId} onWorn={() => setSkinVersion((v) => v + 1)} />
     </div>
   );
 }

@@ -36,6 +36,7 @@ const { getProfile, profileDir, updateProfile, isProfileBusy } = require('./prof
 const { installLoader, isLoaderInstalled, installerPath, installerVersionId } = require('./loaders');
 const lanHost = require('./lan-host');
 const activity = require('./activity');
+const wardrobe = require('./wardrobe');
 const modrinth = require('./modrinth');
 
 // ---------------------------------------------------------------------------
@@ -497,8 +498,25 @@ function quickPlayFor({ serverId = null, friendWorld = null } = {}, mcVersion) {
   return { server, quickPlay: { type: 'legacy', identifier: `${parsed.host}:${parsed.port ?? 25565}` } };
 }
 
+/** Profile bağlı dolap skinini Microsoft hesabına giydirir. Hata oyunu durdurmaz. */
+async function applyWardrobeSkin(profileId, auth) {
+  if (auth?.meta?.type !== 'msa' || !wardrobe.skinFor(profileId)) return;
+  progress('skin');
+  try {
+    const res = await Promise.race([
+      wardrobe.applyForLaunch(profileId, auth.uuid),
+      new Promise((_, reject) => setTimeout(() => reject(new GameError('offline', 'timeout')), 25000)),
+    ]);
+    if (res.status === 'applied') log('info', `[Haku]: Skin changed to "${res.name}"`);
+    else if (res.status === 'unchanged') log('info', `[Haku]: Skin "${res.name}" is already on`);
+  } catch (err) {
+    log('warn', `[Haku]: Couldn't change skin (${err?.code ?? err?.message ?? err}); launching with the current one.`);
+  }
+}
+
 async function runClient(options, settings, versionId, profileId, join = null, hostCtx = null) {
   options.authorization = await resolveAuth(settings);
+  await applyWardrobeSkin(profileId, options.authorization);
   if (join) {
     options.quickPlay = join.quickPlay;
     log('info', `[Haku]: Joining ${join.server.name} (${join.server.address})`);

@@ -52,7 +52,8 @@
       "launching": "Starting Minecraft...",
       "loader": "Installing mod loader...",
       "javaDownload": "Downloading Java...",
-      "friends": "Setting up friend play..."
+      "friends": "Setting up friend play...",
+      "skin": "Changing your skin..."
     },
     "play": {
       "idle": "PLAY",
@@ -175,6 +176,8 @@
       "skinTooLarge": "That skin file is too large.",
       "skinBadSize": "Skins must be 64×64 (or classic 64×32) pixels.",
       "skinRejected": "Minecraft rejected this skin.",
+      "skinNotFound": "That skin isn't in your wardrobe anymore.",
+      "wardrobeFull": "Your wardrobe is full (40 skins). Remove one to add another.",
       "invalidVariant": "Choose the Classic or Slim model.",
       "invalidCape": "That cape isn't available.",
       "invalidServerAddress": "Enter a valid server address, like play.example.com or 1.2.3.4:25565.",
@@ -549,6 +552,36 @@
       "none": "This account has no capes.",
       "hide": "No cape"
     }
+  },
+  "wardrobe": {
+    "title": "Skin Wardrobe",
+    "subtitle": "Save skins and link them to profiles. Haku switches your Minecraft skin when you launch a linked profile.",
+    "subtitleOffline": "Save skins and link them to profiles. Skins switch automatically only with a Microsoft account.",
+    "add": "Add skin",
+    "saveCurrent": "Save current skin",
+    "currentName": "My skin",
+    "name": "Skin name",
+    "namePlaceholder": "e.g. PvP, Winter, SMP",
+    "save": "Save",
+    "empty": "No saved skins yet. Add a PNG skin or save the one you're wearing.",
+    "wear": "Wear now",
+    "rename": "Rename",
+    "remove": "Remove skin",
+    "confirmRemove": "Click again to remove",
+    "linkProfiles": "Link to profiles",
+    "linkTitle": "Profiles that wear \"{{name}}\"",
+    "linkHint": "When you launch one of these profiles, Haku puts this skin on your Microsoft account first.",
+    "currentlyLinked": "now: {{name}}",
+    "noProfiles": "You don't have any profiles yet.",
+    "done": "Done",
+    "defaultBadge": "Default",
+    "defaultLabel": "Other profiles",
+    "defaultNone": "Keep whatever skin is on",
+    "profileLabel": "Skin",
+    "profileNone": "Keep current skin",
+    "profileDefault": "Default ({{name}})",
+    "profileEmpty": "Add skins under Settings → Accounts.",
+    "profileOffline": "Switches only with a Microsoft account"
   },
   "quickJoin": {
     "title": "Servers",

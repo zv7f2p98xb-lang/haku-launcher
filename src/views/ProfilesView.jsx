@@ -5,6 +5,7 @@ import { playNav, playSuccess } from '../audio/sfx.js';
 import { formatPlaytime } from '../hooks/usePlaytime.js';
 import ModStore from '../components/ModStore.jsx';
 import ProgressBar from '../components/ProgressBar.jsx';
+import { ProfileSkinPicker } from '../components/SkinWardrobe.jsx';
 import { contentProgressLabel, contentProgressPercent, errorText } from '../components/CreateProfileDialog.jsx';
 import { INPUT_CLASS, LoaderBadge, Modal, PRIMARY_BUTTON, SECONDARY_BUTTON } from '../components/ui.jsx';
 
@@ -214,6 +215,7 @@ function ProfileDetail({ profile, profiles, game, onPlay, onDeleted, playtime })
                 </>
               )}
             </p>
+            <ProfileSkinPicker key={profile.id} profileId={profile.id} />
           </div>
 
           <div className="flex shrink-0 items-center gap-2">

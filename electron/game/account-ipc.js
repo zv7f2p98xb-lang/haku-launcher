@@ -3,6 +3,7 @@ const { dialog, ipcMain } = require('electron');
 const { GameError } = require('./versions');
 const accounts = require('./accounts');
 const skins = require('./skins');
+const wardrobe = require('./wardrobe');
 const servers = require('./servers');
 
 // ---------------------------------------------------------------------------
@@ -87,6 +88,18 @@ function registerAccountIpc(trustedWindow, getWindow) {
   ipcMain.handle('skins:load', guard((filePath) => skins.loadSkinFile(filePath)));
   ipcMain.handle('skins:upload', guard((uuid, fileId, variant) => skins.uploadSkin(microsoftArg(uuid), fileId, variant)));
   ipcMain.handle('skins:reset', guard((uuid) => skins.resetSkin(microsoftArg(uuid))));
+  // --- Skin dolabı ---
+  const itemArg = (id) => {
+    if (typeof id !== 'string' || !/^[0-9a-f]{16}$/.test(id)) throw new GameError('skinNotFound');
+    return id;
+  };
+  ipcMain.handle('wardrobe:list', guard(() => wardrobe.listWardrobe()));
+  ipcMain.handle('wardrobe:add', guard((fileId, name, variant) => wardrobe.addSkin(fileId, name, variant)));
+  ipcMain.handle('wardrobe:saveCurrent', guard((uuid, name) => wardrobe.saveCurrent(microsoftArg(uuid), name)));
+  ipcMain.handle('wardrobe:update', guard((id, patch) => wardrobe.updateSkin(itemArg(id), patch ?? {})));
+  ipcMain.handle('wardrobe:remove', guard((id) => wardrobe.removeSkin(itemArg(id))));
+  ipcMain.handle('wardrobe:bind', guard((profileId, id) => wardrobe.bindSkin(profileId, id === null ? null : itemArg(id))));
+  ipcMain.handle('wardrobe:wear', guard((uuid, id) => wardrobe.wearSkin(microsoftArg(uuid), itemArg(id))));
   ipcMain.handle('skins:setCape', guard((uuid, capeId) => skins.setCape(microsoftArg(uuid), capeId ?? null)));
   // fileId: yeni dosya, null: varsayılana dön, undefined: yalnızca modeli değiştir
   ipcMain.handle('skins:setOffline', guard((fileId, variant) => skins.setOfflineSkin(fileId, variant)));

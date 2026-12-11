@@ -128,13 +128,31 @@ async function getMicrosoftSkin(uuid) {
   return shapeProfile(await mcApi(uuid));
 }
 
-async function uploadSkin(uuid, fileId, variant) {
+/** PNG'yi hesabın skini yapar; Mojang'ın ham profil yanıtını döndürür */
+async function uploadSkinBuffer(uuid, buf, name, variant) {
   if (!VARIANTS.has(variant)) throw new GameError('invalidVariant');
-  const { buf, name } = takePicked(fileId);
+  checkSkinPng(buf);
   const form = new FormData();
   form.append('variant', variant);
-  form.append('file', new Blob([buf], { type: 'image/png' }), name);
-  return shapeProfile(await mcApi(uuid, { method: 'POST', url: `${API}/skins`, body: form }));
+  form.append('file', new Blob([buf], { type: 'image/png' }), name || 'skin.png');
+  return mcApi(uuid, { method: 'POST', url: `${API}/skins`, body: form });
+}
+
+async function uploadSkin(uuid, fileId, variant) {
+  const { buf, name } = takePicked(fileId);
+  return shapeProfile(await uploadSkinBuffer(uuid, buf, name, variant));
+}
+
+/** Hesabın ham profili (etkin skin adresi karşılaştırması için) */
+const getRawProfile = (uuid) => mcApi(uuid);
+
+/** Etkin skinin PNG baytları ve modeli (dolaba kaydetmek için) */
+async function fetchActiveSkin(uuid) {
+  const profile = await mcApi(uuid);
+  const active = profile?.skins?.find((s) => s.state === 'ACTIVE');
+  const dataUrl = active ? await fetchTexture(active.url) : null;
+  if (!dataUrl) throw new GameError('skinNotFound');
+  return { buf: Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64'), variant: active.variant?.toLowerCase() === 'slim' ? 'slim' : 'classic' };
 }
 
 async function resetSkin(uuid) {
@@ -263,4 +281,10 @@ module.exports = {
   setOfflineSkin,
   getDefaultSkins,
   checkSkinPng,
+  takePicked,
+  uploadSkinBuffer,
+  getRawProfile,
+  fetchActiveSkin,
+  toDataUrl,
+  VARIANTS,
 };
