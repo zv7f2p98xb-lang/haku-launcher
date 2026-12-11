@@ -43,7 +43,7 @@ function useErrorText() {
  * Arkadaşlar: Haku hesabı (Minecraft hesabından ayrı) ile giriş, arkadaş ekleme ve istekler.
  * social: useSocial() dönüşü.
  */
-export default function FriendsView({ social }) {
+export default function FriendsView({ social, profiles, onOpenProfile }) {
   const { t } = useLanguage();
 
   let body;
@@ -67,7 +67,7 @@ export default function FriendsView({ social }) {
   } else if (!social.user) {
     body = <AuthCard social={social} />;
   } else {
-    body = <SignedIn social={social} />;
+    body = <SignedIn social={social} profiles={profiles} onOpenProfile={onOpenProfile} />;
   }
 
   return (
@@ -311,7 +311,7 @@ function AvailabilityHint({ availability }) {
 // Oturum açık
 // ---------------------------------------------------------------------------
 
-function SignedIn({ social }) {
+function SignedIn({ social, profiles, onOpenProfile }) {
   const { t } = useLanguage();
   const errorText = useErrorText();
   const { user, friends, incoming, outgoing } = social;
@@ -556,7 +556,7 @@ function SignedIn({ social }) {
           ))}
         </ListSection>
       )}
-      {chatFriend && <ChatPanel key={chatFriend.userId} friend={chatFriend} social={social} onClose={closeChat} />}
+      {chatFriend && <ChatPanel key={chatFriend.userId} friend={chatFriend} social={social} profiles={profiles} onOpenProfile={onOpenProfile} onClose={closeChat} />}
     </div>
   );
 }

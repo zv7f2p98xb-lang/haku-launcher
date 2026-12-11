@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { CircleAlert, Loader2, RotateCw, SendHorizontal, X } from 'lucide-react';
+import { Check, CircleAlert, Loader2, Package, RotateCw, SendHorizontal, X } from 'lucide-react';
 import { hasTranslation, useLanguage } from '../i18n/LanguageContext.jsx';
 import Avatar from './Avatar.jsx';
 import { playError } from '../audio/sfx.js';
@@ -8,12 +8,30 @@ const MESSAGE_MAX = 1000;
 // Sohbet açıkken yeni mesajlar bu aralıkla yoklanır (realtime kapalı)
 const POLL_MS = 4000;
 const GROUP_GAP_MS = 5 * 60 * 1000;
+// Kurulan paket mesajları → oluşturulan profil (sohbet yeniden açılınca tekrar "Install" çıkmasın)
+const INSTALLED_KEY = 'haku.installedPacks';
+const readInstalled = () => {
+  try {
+    const v = JSON.parse(localStorage.getItem(INSTALLED_KEY) ?? '{}');
+    return v && typeof v === 'object' ? v : {};
+  } catch {
+    return {};
+  }
+};
+const rememberInstalled = (messageId, profileId) => {
+  const all = readInstalled();
+  all[messageId] = profileId;
+  // Sınırsız büyümesin
+  const keys = Object.keys(all);
+  for (const k of keys.slice(0, Math.max(0, keys.length - 200))) delete all[k];
+  localStorage.setItem(INSTALLED_KEY, JSON.stringify(all));
+};
 
 /**
  * Bir arkadaşla sohbet paneli (Friends ekranının sağında açılır).
  * friend: { userId, username, avatarUrl }; social: useSocial() dönüşü.
  */
-export default function ChatPanel({ friend, social, onClose }) {
+export default function ChatPanel({ friend, social, profiles, onOpenProfile, onClose }) {
   const { t } = useLanguage();
   const [messages, setMessages] = useState([]);
   const [hasMore, setHasMore] = useState(false);
@@ -21,7 +39,13 @@ export default function ChatPanel({ friend, social, onClose }) {
   const [loadError, setLoadError] = useState(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [draft, setDraft] = useState('');
-  const [pending, setPending] = useState([]); // { tempId, body, failed?, error? }
+  const [pending, setPending] = useState([]); // { tempId, body, attachment?, failed?, error? }
+  const [picking, setPicking] = useState(false); // paket seçici açık mı
+  const [sharing, setSharing] = useState(null); // { profileId } | { error }
+  // mesaj id → { state: 'installing'|'done'|'error', profileId?, missing?, error? }
+  const [installs, setInstalls] = useState(() =>
+    Object.fromEntries(Object.entries(readInstalled()).map(([id, profileId]) => [id, { state: 'done', profileId, missing: [] }])),
+  );
   const listRef = useRef(null);
   const inputRef = useRef(null);
   const stickToBottom = useRef(true);
@@ -127,8 +151,8 @@ export default function ChatPanel({ friend, social, onClose }) {
     setHasMore(res.hasMore);
   };
 
-  const deliver = async (tempId, body) => {
-    const res = await sendMessage(friendId, body);
+  const deliver = async (tempId, body, attachment) => {
+    const res = await sendMessage(friendId, body, attachment);
     if (res?.ok) {
       setPending((p) => p.filter((x) => x.tempId !== tempId));
       merge([res.message]);
@@ -150,8 +174,44 @@ export default function ChatPanel({ friend, social, onClose }) {
   };
 
   const retry = (item) => {
-    setPending((p) => p.map((x) => (x.tempId === item.tempId ? { tempId: x.tempId, body: x.body } : x)));
-    deliver(item.tempId, item.body);
+    setPending((p) => p.map((x) => (x.tempId === item.tempId ? { tempId: x.tempId, body: x.body, attachment: x.attachment } : x)));
+    deliver(item.tempId, item.body, item.attachment);
+  };
+
+  // Oyun tarafı hataları (profiles.errors) da çevrilsin
+  const packErrorText = (res) => {
+    for (const key of [`friends.errors.${res?.error}`, `profiles.errors.${res?.error}`]) if (hasTranslation(key)) return t(key);
+    return t('friends.errors.unknown');
+  };
+
+  /** Seçilen profilin Modrinth içeriğini paket olarak gönderir */
+  const sharePack = async (profileId) => {
+    setSharing({ profileId });
+    const res = await window.haku?.profiles?.sharePack(profileId);
+    if (!res?.ok) {
+      playError();
+      setSharing({ error: packErrorText(res ?? { error: 'desktopOnly' }) });
+      return;
+    }
+    setSharing(null);
+    setPicking(false);
+    const tempId = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const body = t('friends.chat.pack.body', { name: res.pack.name });
+    setPending((p) => [...p, { tempId, body, attachment: res.pack }]);
+    stickToBottom.current = true;
+    deliver(tempId, body, res.pack);
+  };
+
+  const installPack = async (message) => {
+    setInstalls((s) => ({ ...s, [message.id]: { state: 'installing' } }));
+    const res = await profiles.installShared(message.attachment, friend.username);
+    if (res?.ok) {
+      rememberInstalled(message.id, res.profile.id);
+      setInstalls((s) => ({ ...s, [message.id]: { state: 'done', profileId: res.profile.id, missing: res.missing ?? [] } }));
+    } else {
+      playError();
+      setInstalls((s) => ({ ...s, [message.id]: { state: 'error', error: packErrorText(res) } }));
+    }
   };
 
   useEffect(() => {
@@ -222,13 +282,32 @@ export default function ChatPanel({ friend, social, onClose }) {
                 return (
                   <li key={m.id} className="flex flex-col">
                     {showDay && <p className="my-2 text-center text-[10px] font-semibold tracking-widest text-zinc-600 uppercase">{formatDay(m.createdAt, t)}</p>}
-                    <Bubble fromMe={m.fromMe} body={m.body} time={endsGroup ? formatTime(m.createdAt) : null} title={formatTime(m.createdAt)} />
+                    {m.attachment ? (
+                      <PackCard
+                        pack={m.attachment}
+                        fromMe={m.fromMe}
+                        time={endsGroup ? formatTime(m.createdAt) : null}
+                        install={
+                          installs[m.id]?.state === 'done' && profiles?.loaded && !profiles.profiles.some((p) => p.id === installs[m.id].profileId)
+                            ? undefined
+                            : installs[m.id]
+                        }
+                        onInstall={profiles ? () => installPack(m) : null}
+                        onOpen={(id) => onOpenProfile?.(id)}
+                      />
+                    ) : (
+                      <Bubble fromMe={m.fromMe} body={m.body} time={endsGroup ? formatTime(m.createdAt) : null} title={formatTime(m.createdAt)} />
+                    )}
                   </li>
                 );
               })}
               {pending.map((p) => (
                 <li key={p.tempId} className="flex flex-col">
-                  <Bubble fromMe body={p.body} time={p.failed ? null : t('friends.chat.sending')} faded={!p.failed} />
+                  {p.attachment ? (
+                    <PackCard pack={p.attachment} fromMe time={p.failed ? null : t('friends.chat.sending')} faded={!p.failed} />
+                  ) : (
+                    <Bubble fromMe body={p.body} time={p.failed ? null : t('friends.chat.sending')} faded={!p.failed} />
+                  )}
                   {p.failed && (
                     <button
                       type="button"
@@ -246,6 +325,18 @@ export default function ChatPanel({ friend, social, onClose }) {
         )}
       </div>
 
+      {picking && (
+        <PackPicker
+          profiles={profiles?.profiles ?? []}
+          sharing={sharing}
+          onPick={sharePack}
+          onClose={() => {
+            setPicking(false);
+            setSharing(null);
+          }}
+        />
+      )}
+
       <form
         className="border-t border-white/5 p-3"
         onSubmit={(e) => {
@@ -254,6 +345,24 @@ export default function ChatPanel({ friend, social, onClose }) {
         }}
       >
         <div className="flex items-end gap-2">
+          {profiles && (
+            <button
+              type="button"
+              onClick={() => {
+                setPicking((v) => !v);
+                setSharing(null);
+              }}
+              disabled={Boolean(loadError)}
+              aria-label={t('friends.chat.pack.attach')}
+              aria-expanded={picking}
+              title={t('friends.chat.pack.attach')}
+              className={`flex size-10 shrink-0 items-center justify-center rounded-xl border transition-colors disabled:opacity-50 ${
+                picking ? 'border-cyan-400/50 bg-cyan-400/10 text-cyan-200' : 'border-white/10 text-zinc-400 hover:bg-white/5 hover:text-zinc-100'
+              }`}
+            >
+              <Package className="size-4" />
+            </button>
+          )}
           <textarea
             ref={inputRef}
             value={draft}
@@ -304,6 +413,142 @@ function Bubble({ fromMe, body, time, title, faded = false }) {
       >
         {body}
       </p>
+      {time && <span className="mt-0.5 px-1 text-[10px] text-zinc-600 tabular-nums">{time}</span>}
+    </div>
+  );
+}
+
+/** Profil seçici: seçilen profilin içeriği paket olarak gönderilir */
+function PackPicker({ profiles, sharing, onPick, onClose }) {
+  const { t } = useLanguage();
+  const busyId = sharing?.profileId;
+  return (
+    <div className="animate-fade-in border-t border-white/5 bg-zinc-950/40 px-3 pt-3">
+      <div className="mb-2 flex items-start justify-between gap-2">
+        <div>
+          <p className="text-xs font-semibold text-zinc-200">{t('friends.chat.pack.pickTitle')}</p>
+          <p className="text-[11px] text-zinc-500">{t('friends.chat.pack.pickHint')}</p>
+        </div>
+        <button type="button" onClick={onClose} aria-label={t('common.close')} className="rounded-lg p-1 text-zinc-500 hover:bg-white/5 hover:text-zinc-200">
+          <X className="size-3.5" />
+        </button>
+      </div>
+      {profiles.length === 0 ? (
+        <p className="pb-3 text-[11px] text-zinc-500">{t('friends.chat.pack.noProfiles')}</p>
+      ) : (
+        <ul className="max-h-44 space-y-1 overflow-y-auto pb-3">
+          {profiles.map((p) => (
+            <li key={p.id}>
+              <button
+                type="button"
+                disabled={Boolean(busyId)}
+                onClick={() => onPick(p.id)}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-white/5 disabled:opacity-60"
+              >
+                {busyId === p.id ? <Loader2 className="size-4 shrink-0 animate-spin text-cyan-300" /> : <Package className="size-4 shrink-0 text-zinc-500" />}
+                <span className="min-w-0 flex-1 truncate text-sm text-zinc-200">{p.name}</span>
+                <span className="shrink-0 text-[11px] text-zinc-500">
+                  {p.mcVersion} · {p.loader}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {sharing?.error && (
+        <p role="alert" className="flex items-start gap-1.5 pb-3 text-[11px] text-rose-300">
+          <CircleAlert className="mt-px size-3 shrink-0" />
+          {sharing.error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const LOADER_NAMES = { vanilla: 'Vanilla', fabric: 'Fabric', quilt: 'Quilt', forge: 'Forge', neoforge: 'NeoForge' };
+
+/** Mesajdaki mod paketi kartı; alıcı tek tıkla yeni profil olarak kurar */
+function PackCard({ pack, fromMe, time, faded = false, install, onInstall, onOpen }) {
+  const { t } = useLanguage();
+  const count = (type) => pack.items.filter((it) => it.type === type).length;
+  const counts = [
+    ['mod', 'mods'],
+    ['shader', 'shaders'],
+    ['resourcepack', 'resourcepacks'],
+  ]
+    .map(([type, key]) => [key, count(type)])
+    .filter(([, n]) => n > 0)
+    .map(([key, n]) => t(`friends.chat.pack.${key}`, { count: n }));
+  // Bağımlılıklar (ör. Fabric API) başlıklarda gösterilmez
+  const titles = pack.items.filter((it) => !it.dependency).map((it) => it.title);
+  const shown = titles.slice(0, 4);
+  const state = install?.state;
+
+  return (
+    <div className={`flex w-[85%] flex-col ${fromMe ? 'items-end self-end' : 'items-start self-start'} ${faded ? 'opacity-60' : ''}`}>
+      <div className={`w-full rounded-2xl border p-3 ${fromMe ? 'rounded-br-md border-cyan-400/30 bg-cyan-400/10' : 'rounded-bl-md border-white/10 bg-white/[0.05]'}`}>
+        <div className="flex items-start gap-2.5">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-cyan-400/15 text-cyan-300">
+            <Package className="size-4.5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] font-semibold tracking-widest text-cyan-300/80 uppercase">{t('friends.chat.pack.label')}</p>
+            <p className="truncate text-sm font-semibold text-zinc-100">{pack.name}</p>
+            <p className="text-[11px] text-zinc-400">
+              {t('common.minecraftVersion', { version: pack.mcVersion })} · {LOADER_NAMES[pack.loader] ?? pack.loader}
+            </p>
+          </div>
+        </div>
+        <p className="mt-2 text-[11px] text-zinc-400">{counts.join(' · ')}</p>
+        {shown.length > 0 && (
+          <p className="mt-1 text-[11px] break-words text-zinc-500">
+            {shown.join(', ')}
+            {titles.length > shown.length && ` ${t('friends.chat.pack.more', { count: titles.length - shown.length })}`}
+          </p>
+        )}
+
+        {!fromMe && onInstall && (
+          <div className="mt-3">
+            {state === 'installing' ? (
+              <p className="flex items-center gap-1.5 text-[11px] text-cyan-200">
+                <Loader2 className="size-3.5 animate-spin" />
+                {t('friends.chat.pack.installing')}
+              </p>
+            ) : state === 'done' ? (
+              <div className="space-y-1.5">
+                <p className="flex items-center gap-1.5 text-[11px] text-emerald-300">
+                  <Check className="size-3.5" />
+                  {t('friends.chat.pack.installed')}
+                </p>
+                {install.missing?.length > 0 && <p className="text-[11px] text-amber-300/90">{t('friends.chat.pack.missing', { list: install.missing.join(', ') })}</p>}
+                <button
+                  type="button"
+                  onClick={() => onOpen(install.profileId)}
+                  className="rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold text-zinc-100 transition-colors hover:bg-white/15"
+                >
+                  {t('friends.chat.pack.open')}
+                </button>
+              </div>
+            ) : (
+              <>
+                {state === 'error' && (
+                  <p role="alert" className="mb-1.5 flex items-start gap-1.5 text-[11px] text-rose-300">
+                    <CircleAlert className="mt-px size-3 shrink-0" />
+                    {install.error}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={onInstall}
+                  className="rounded-lg bg-cyan-400 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-cyan-300"
+                >
+                  {t('friends.chat.pack.install')}
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
       {time && <span className="mt-0.5 px-1 text-[10px] text-zinc-600 tabular-nums">{time}</span>}
     </div>
   );

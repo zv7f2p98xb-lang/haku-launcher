@@ -95,6 +95,10 @@ contextBridge.exposeInMainWorld('haku', {
     /** Sürükle-bırak: File nesnesinin diskteki yolu */
     pathForFile: (file) => webUtils.getPathForFile(file),
     inspectModpack: (filePath) => ipcRenderer.invoke('modpack:inspect', filePath),
+    /** Profilin Modrinth içeriğinden arkadaşa gönderilecek paket → { ok, pack } | { error: 'nothingToShare' } */
+    sharePack: (id) => ipcRenderer.invoke('profiles:sharePack', id),
+    /** Arkadaştan gelen paketi yeni profile kurar → { ok, profile, installed, missing } */
+    installShared: (pack, from) => ipcRenderer.invoke('profiles:installShared', pack, from),
     importModpack: (filePath) => ipcRenderer.invoke('modpack:import', filePath),
     /** { profileId, kind: loader|files|overrides|mod, projectId?, title?, current, total } */
     onProgress: subscribe('content:progress'),
@@ -193,7 +197,8 @@ contextBridge.exposeInMainWorld('haku', {
     listConversations: () => ipcRenderer.invoke('social:listConversations'),
     /** opts: { after?: ISO, before?: ISO } → { messages: [{ id, fromMe, body, createdAt, readAt }], hasMore } */
     getMessages: (friendId, opts) => ipcRenderer.invoke('social:getMessages', friendId, opts),
-    sendMessage: (friendId, body) => ipcRenderer.invoke('social:sendMessage', friendId, body),
+    /** attachment: isteğe bağlı mod paketi (profiles.sharePack → pack) */
+    sendMessage: (friendId, body, attachment) => ipcRenderer.invoke('social:sendMessage', friendId, body, attachment ?? null),
     markRead: (friendId) => ipcRenderer.invoke('social:markRead', friendId),
   },
 });

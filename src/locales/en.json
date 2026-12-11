@@ -396,6 +396,7 @@
     "play": "Play",
     "openFolder": "Open profile folder",
     "fromPack": "From {{name}} {{version}}",
+    "fromFriend": "Shared by @{{username}}",
     "fromPackShort": "from modpack",
     "dependency": "needed by another mod",
     "lastPlayed": "Last played {{date}}",
@@ -784,7 +785,12 @@
       "messagesNotSetUp": "Messaging isn't set up on the server yet.",
       "notFriends": "You can only message your friends.",
       "emptyMessage": "Write a message first.",
-      "messageTooLong": "Messages can be up to 1000 characters."
+      "messageTooLong": "Messages can be up to 1000 characters.",
+      "packsNotSetUp": "Modpack sharing isn't set up on the server yet.",
+      "invalidShare": "This modpack can't be used.",
+      "nothingToShare": "This profile has nothing from Modrinth to share. Add mods from the Store first.",
+      "shareTooLarge": "This profile has too many items to share (max 300).",
+      "shareNothingInstalled": "None of the items in this pack could be installed."
     },
     "avatar": {
       "add": "Add photo",
@@ -805,7 +811,24 @@
       "you": "You: ",
       "unreadAria": "{{count}} unread messages",
       "today": "Today",
-      "yesterday": "Yesterday"
+      "yesterday": "Yesterday",
+      "pack": {
+        "attach": "Send a modpack",
+        "pickTitle": "Send a modpack",
+        "pickHint": "Your friend gets the same mods, shaders and resource packs from Modrinth.",
+        "noProfiles": "No profiles yet. Create one and add mods from the Store.",
+        "label": "Modpack",
+        "mods": "Mods: {{count}}",
+        "shaders": "Shaders: {{count}}",
+        "resourcepacks": "Resource packs: {{count}}",
+        "more": "+{{count}} more",
+        "install": "Install",
+        "installing": "Installing… this can take a minute.",
+        "installed": "Installed as a new profile.",
+        "missing": "Skipped (not available): {{list}}",
+        "open": "Open profile",
+        "body": "Modpack: {{name}}"
+      }
     }
   }
 }

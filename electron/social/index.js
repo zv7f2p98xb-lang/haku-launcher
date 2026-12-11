@@ -4,6 +4,7 @@ const fsp = require('node:fs/promises');
 const { getClient, currentSession, resetRestore, isNetworkError } = require('./client');
 const { getConfig } = require('./config');
 const sessionStore = require('./session-store');
+const { sanitizeSharePack } = require('../game/share-pack');
 
 // ---------------------------------------------------------------------------
 // Haku hesabı (e-posta + şifre + benzersiz kullanıcı adı) ve arkadaşlık sistemi.
@@ -53,6 +54,8 @@ const MESSAGES = {
   notFriends: 'You can only message your friends.',
   emptyMessage: 'Write a message first.',
   messageTooLong: `Messages can be up to ${MESSAGE_MAX} characters.`,
+  packsNotSetUp: "Modpack sharing isn't set up on the server yet.",
+  invalidShare: "This modpack can't be shared.",
   unknown: 'Something went wrong. Try again.',
 };
 
@@ -437,6 +440,8 @@ function mapMessageError(err) {
   if (code === '42P01' || code === 'PGRST205' || code === 'PGRST202' || /relation .*messages.* does not exist|my_conversations|mark_conversation_read/i.test(msg)) {
     return new SocialError('messagesNotSetUp');
   }
+  // supabase/message_packs.sql çalıştırılmamış: attachment sütunu yok
+  if (code === '42703' || code === 'PGRST204' || /attachment/i.test(msg)) return new SocialError('packsNotSetUp');
   // RLS: arkadaş olmayan birine gönderme
   if (code === '42501' || /row-level security/i.test(msg)) return new SocialError('notFriends');
   if (code === '23514') return new SocialError('messageTooLong');
@@ -449,7 +454,14 @@ const toMessage = (row, me) => ({
   body: row.body,
   createdAt: row.created_at,
   readAt: row.read_at ?? null,
+  // Arkadaştan gelen veri: her okumada yeniden doğrulanır
+  attachment: row.attachment ? sanitizeSharePack(row.attachment) : null,
 });
+
+// message_packs.sql çalıştırılmadıysa attachment sütunu yoktur; mesajlaşma yine de çalışsın
+const BASE_COLUMNS = 'id, sender_id, recipient_id, body, created_at, read_at';
+let packsAvailable = true;
+const messageColumns = () => (packsAvailable ? `${BASE_COLUMNS}, attachment` : BASE_COLUMNS);
 
 /** Konuşma özetleri: [{ friendId, lastBody, lastAt, lastFromMe, unread }] ve toplam okunmamış */
 async function listConversations() {
@@ -477,37 +489,53 @@ async function getMessages(rawFriendId, opts = {}) {
   const after = isoTime(opts?.after);
   const before = isoTime(opts?.before);
 
-  let q = requireClient()
-    .from('messages')
-    .select('id, sender_id, recipient_id, body, created_at, read_at')
-    .or(`and(sender_id.eq.${me},recipient_id.eq.${friend}),and(sender_id.eq.${friend},recipient_id.eq.${me})`);
-  if (after) q = q.gt('created_at', after);
-  if (before) q = q.lt('created_at', before);
-  // Yoklamada eskiden yeniye, ilk yüklemede/geçmişte en yeni 50 (sonra ters çevrilir)
-  q = after ? q.order('created_at', { ascending: true }).limit(200) : q.order('created_at', { ascending: false }).limit(MESSAGE_PAGE);
+  const query = () => {
+    let q = requireClient()
+      .from('messages')
+      .select(messageColumns())
+      .or(`and(sender_id.eq.${me},recipient_id.eq.${friend}),and(sender_id.eq.${friend},recipient_id.eq.${me})`);
+    if (after) q = q.gt('created_at', after);
+    if (before) q = q.lt('created_at', before);
+    // Yoklamada eskiden yeniye, ilk yüklemede/geçmişte en yeni 50 (sonra ters çevrilir)
+    return after ? q.order('created_at', { ascending: true }).limit(200) : q.order('created_at', { ascending: false }).limit(MESSAGE_PAGE);
+  };
 
-  const { data, error } = await q;
+  let { data, error } = await query();
+  if (error && packsAvailable && mapMessageError(error).code === 'packsNotSetUp') {
+    packsAvailable = false;
+    ({ data, error } = await query());
+  }
   if (error) throw mapMessageError(error);
   const rows = after ? data : [...data].reverse();
   return { messages: rows.map((r) => toMessage(r, me)), hasMore: !after && data.length === MESSAGE_PAGE };
 }
 
-async function sendMessage(rawFriendId, rawBody) {
+/** rawAttachment: isteğe bağlı mod paketi (profiles.sharePack çıktısı) */
+async function sendMessage(rawFriendId, rawBody, rawAttachment) {
   const session = await requireSession();
   const me = session.user.id;
   const friend = userId(rawFriendId);
   if (typeof rawBody !== 'string') fail('invalidInput');
+  let attachment = null;
+  if (rawAttachment != null) {
+    attachment = sanitizeSharePack(rawAttachment);
+    if (!attachment) fail('invalidShare');
+  }
   // Satır sonları korunur; baştaki/sondaki boşluk atılır
   const body = rawBody.replace(/\r\n?/g, '\n').trim();
   if (!body) fail('emptyMessage');
   if (body.length > MESSAGE_MAX) fail('messageTooLong');
 
+  const row = { sender_id: me, recipient_id: friend, body };
+  if (attachment) row.attachment = attachment;
   const { data, error } = await requireClient()
     .from('messages')
-    .insert({ sender_id: me, recipient_id: friend, body })
-    .select('id, sender_id, recipient_id, body, created_at, read_at')
+    .insert(row)
+    .select(attachment ? `${BASE_COLUMNS}, attachment` : BASE_COLUMNS)
     .single();
   if (error) throw mapMessageError(error);
+  // Sunucu kurulduysa (sonradan SQL çalıştırıldıysa) okumada da eki iste
+  if (attachment) packsAvailable = true;
   return { ok: true, message: toMessage(data, me) };
 }
 

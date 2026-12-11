@@ -376,8 +376,91 @@ async function registerKnownFiles(profile, files) {
   });
 }
 
+/**
+ * Arkadaştan gelen paketteki sürümleri birebir kurar (sürüm seçimi yapılmaz).
+ * Her sürümün gerçekten belirtilen projeye ait olduğu ve profille uyumlu olduğu Modrinth'ten doğrulanır;
+ * dosyalar Modrinth'in verdiği özetlerle indirilir. Uymayanlar "missing" listesine düşer.
+ * @param {{ mcVersion: string, loader: string, gameDir: string }} profile
+ * @param {{ projectId: string, versionId: string, type: string, title: string, dependency: boolean, requiredBy: string[] }[]} items doğrulanmış
+ */
+async function installExactVersions(profile, items, { onProgress } = {}) {
+  const versionMap = new Map();
+  const projectMap = new Map();
+  for (let i = 0; i < items.length; i += 100) {
+    const chunk = items.slice(i, i + 100);
+    const [versions, projects] = await Promise.all([
+      fetchJson(`${API}/versions?ids=${enc(JSON.stringify(chunk.map((it) => it.versionId)))}`),
+      fetchJson(`${API}/projects?ids=${enc(JSON.stringify(chunk.map((it) => it.projectId)))}`),
+    ]);
+    for (const v of Array.isArray(versions) ? versions : []) versionMap.set(v.id, v);
+    for (const p of Array.isArray(projects) ? projects : []) projectMap.set(p.id, p);
+  }
+
+  return withProfileLock(profile.gameDir, async () => {
+    const manifest = await readManifest(profile.gameDir);
+    const result = { ok: true, installed: [], missing: [] };
+    let done = 0;
+    const queue = [...items];
+
+    const worker = async () => {
+      while (queue.length) {
+        const item = queue.shift();
+        const version = versionMap.get(item.versionId);
+        const project = projectMap.get(item.projectId);
+        const type = project?.project_type;
+        const loaders = MOD_LOADERS[profile.loader];
+        const compatible =
+          version &&
+          project &&
+          version.project_id === project.id &&
+          type === item.type &&
+          CONTENT_TYPES[type] &&
+          (version.game_versions ?? []).includes(profile.mcVersion) &&
+          (type !== 'mod' || (loaders && (version.loaders ?? []).some((l) => loaders.includes(l))));
+        const file = compatible ? primaryFile(version, type) : null;
+        if (!file) {
+          result.missing.push(project?.title ?? item.title);
+          continue;
+        }
+        const folder = path.join(profile.gameDir, CONTENT_TYPES[type].folder);
+        try {
+          await downloadFile(file.url, safeJoin(folder, file.filename), {
+            sha1: file.hashes?.sha1,
+            sha512: file.hashes?.sha512,
+            size: file.size,
+            maxBytes: 1024 ** 3,
+            onProgress: (received, total) => onProgress?.({ projectId: project.id, title: project.title, received, total, done, count: items.length }),
+          });
+        } catch {
+          result.missing.push(project.title);
+          continue;
+        }
+        manifest.items[project.id] = {
+          projectId: project.id,
+          slug: project.slug,
+          type,
+          title: project.title,
+          iconUrl: project.icon_url || null,
+          versionId: version.id,
+          versionNumber: version.version_number,
+          fileName: file.filename,
+          dependency: item.dependency,
+          requiredBy: item.requiredBy ?? [],
+          installedAt: Date.now(),
+        };
+        result.installed.push({ projectId: project.id, title: project.title, versionNumber: version.version_number });
+        done++;
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, items.length) }, worker));
+    await writeManifest(profile.gameDir, manifest);
+    return result;
+  });
+}
+
 module.exports = {
   CONTENT_TYPES,
+  installExactVersions,
   MOD_LOADERS,
   FPS_PACK,
   search,

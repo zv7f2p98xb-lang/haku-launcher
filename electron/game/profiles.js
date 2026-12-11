@@ -30,6 +30,18 @@ function cleanName(name, fallback) {
   return text || fallback;
 }
 
+/** Profilin nereden geldiği: .mrpack dosyası ya da arkadaştan gelen paket */
+function sanitizeSource(src) {
+  if (src?.type === 'mrpack') {
+    return { type: 'mrpack', name: cleanName(src.name, 'Modpack'), version: typeof src.version === 'string' ? src.version.slice(0, 64) : null };
+  }
+  if (src?.type === 'share') {
+    const from = typeof src.from === 'string' && /^[A-Za-z0-9_]{1,32}$/.test(src.from) ? src.from : null;
+    return { type: 'share', name: cleanName(src.name, 'Modpack'), from };
+  }
+  return null;
+}
+
 /** Diskten okunan kaydı doğrular; bozuk kayıtlar atlanır. */
 function sanitize(raw) {
   if (!raw || !isProfileId(raw.id) || !isValidVersionId(raw.mcVersion) || !LOADERS.includes(raw.loader)) return null;
@@ -41,10 +53,7 @@ function sanitize(raw) {
     loader: raw.loader,
     loaderVersion: !vanilla && isLoaderVersion(raw.loaderVersion) ? raw.loaderVersion : null,
     versionId: !vanilla && isValidVersionId(raw.versionId) ? raw.versionId : null,
-    source:
-      raw.source?.type === 'mrpack'
-        ? { type: 'mrpack', name: cleanName(raw.source.name, 'Modpack'), version: typeof raw.source.version === 'string' ? raw.source.version.slice(0, 64) : null }
-        : null,
+    source: sanitizeSource(raw.source),
     createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : Date.now(),
     lastPlayed: Number.isFinite(raw.lastPlayed) ? raw.lastPlayed : null,
   };

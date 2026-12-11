@@ -101,7 +101,7 @@ export function useSocial() {
   }, [signedIn, user?.id, refreshConversations]);
 
   const getMessages = useCallback((friendId, opts) => api()?.getMessages(friendId, opts), []);
-  const sendMessage = useCallback((friendId, body) => api()?.sendMessage(friendId, body), []);
+  const sendMessage = useCallback((friendId, body, attachment) => api()?.sendMessage(friendId, body, attachment), []);
   const markRead = useCallback(
     async (friendId) => {
       // Rozet hemen düşsün; sunucu yanıtından sonra özet tazelenir

@@ -308,7 +308,16 @@ export default function App() {
                 }
               />
             )}
-            {tab === 'friends' && <FriendsView social={social} />}
+            {tab === 'friends' && (
+              <FriendsView
+                social={social}
+                profiles={profiles}
+                onOpenProfile={(id) => {
+                  setViewedProfile(id);
+                  setTab('profiles');
+                }}
+              />
+            )}
             {tab === 'settings' && (
               <SettingsView
                 gameSettings={gameSettings}

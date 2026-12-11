@@ -198,7 +198,9 @@ function ProfileDetail({ profile, profiles, game, onPlay, onDeleted, playtime })
               {profile.loader !== 'vanilla' && <LoaderBadge loader={profile.loader}>{loaderLabel(t, profile)}</LoaderBadge>}
               {profile.source && (
                 <span className="text-[11px] text-zinc-500">
-                  {t('profiles.fromPack', { name: profile.source.name, version: profile.source.version ?? '' })}
+                  {profile.source.type === 'share' && profile.source.from
+                    ? t('profiles.fromFriend', { username: profile.source.from })
+                    : t('profiles.fromPack', { name: profile.source.name, version: profile.source.version ?? '' })}
                 </span>
               )}
             </div>

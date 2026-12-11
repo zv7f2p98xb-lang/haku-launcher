@@ -220,3 +220,28 @@
   API'den son sürümü alıp butonu doğrudan .exe'ye bağlar (olmazsa releases/latest). GitHub Pages'te main → /docs
   ile yayınlanacak: https://zv7f2p98xb-lang.github.io/haku-launcher/ (2026-12-10 açıldı, canlıda doğrulandı).
 - 2026-12-10: v1.1.5 yayınlandı (Friends alt başlığı "Meet up with your friends.").
+- 2026-12-10: TikTok tanıtım videosu yapıldı → `Desktop\haku-tanitim-tiktok.mp4` (1080x1920, 60fps, 25 sn, repo dışında).
+  Yöntem (scratchpad `promo/`): Vite + sahte `window.haku` (demo verisi: Steve/Alex, Frost SMP...) ile arayüz
+  görüntüleri → `promo.html` (CSS 3D + canvas efekt: kar, aurora, çatlak, şok dalgası, RGB glitch) → Electron +
+  CDP ile kare kare render → ffmpeg. Müzik OfflineAudioContext ile sentezlendi (telifsiz, 120 BPM). Kullanıcının
+  kendi arka plan videosu kullanılmadı.
+- 2026-12-11: Mesajla mod paketi paylaşımı (commit edilmedi). Kullanıcı "Modrinth listesi" yöntemini seçti: mesaja dosya
+  değil `attachment` JSON'u eklenir (MC sürümü, loader, Modrinth proje+sürüm kimlikleri, başlık, bağımlılık ilişkisi).
+  - SQL: `supabase/message_packs.sql` (messages.attachment jsonb + biçim/boyut CHECK). Kullanıcı 2026-12-11'de çalıştırdı.
+    Çalıştırılmadan da sohbet çalışır (sütun yoksa okuma eksiz yapılır, paket gönderme `packsNotSetUp` der).
+  - `electron/game/share-pack.js`: `sanitizeSharePack` (gönderirken ve her okumada; kimlik regex, tür, ≤300 öğe,
+    kontrol/bidi karakter temizliği) ve `buildSharePack` (profilin haku-content.json kaydından).
+  - `modrinth.installExactVersions`: sürümler birebir kurulur; sürüm o projeye mi ait, MC sürümü/loader/tür uyuyor mu
+    Modrinth'ten doğrulanır, dosyalar hash ile indirilir; uymayanlar `missing`. 4 paralel indirme.
+  - `content-ipc`: `profiles:sharePack`, `profiles:installShared` (yeni profil, source `{type:'share', name, from}`;
+    hiçbir şey kurulamazsa profil geri alınır). Profil ekranında "Shared by @kullanıcı".
+  - Arayüz: sohbette paket butonu → profil seçici; mesajda paket kartı (sayılar, ilk 4 başlık, Install → Open profile).
+    Kurulan paketler localStorage `haku.installedPacks`'te (profil silinirse tekrar Install çıkar).
+  - Test: ana süreçte 20/20 (saldırılar, sahte sürüm eşleştirme, forge'a fabric modu, gerçek Modrinth'ten Sodium +
+    Lithium + Fabric API kurulumu, geri alma) ve sahte `window.haku` ile arayüz.
+  - Gerçek Supabase testi (2026-12-11, 3 geçici hesap PkA/PkB/PkC_l1gzy3, "Confirm email" geçici kapalı): gönder → oku
+    (birebir aynı) → kur (3 jar, "Shared by @…"), konuşma özeti; saldırılar: arkadaş olmayan → notFriends; sunucuda
+    kind≠modpack / 301 öğe / >64 KB → 23514; biçimi geçerli ama zararlı içerik sunucudan geçiyor, okuyan tarafta
+    attachment=null (yalnızca metin görünür); gönderilmiş eki değiştirme (gönderen/alıcı) → 0 satır; uygulamadan
+    geçersiz ek → invalidShare. Gerçek uygulamada (B, ayrı veri klasörü) kart → Install → Open profile → seçiciden geri
+    gönderme çalıştı. **Kullanıcı yapacak:** Confirm email'i geri aç, PkA/PkB/PkC_l1gzy3 hesaplarını sil.

@@ -19,6 +19,7 @@ const {
 const { listLoaderVersions, pickDefault, installLoader } = require('./loaders');
 const modrinth = require('./modrinth');
 const { readPack, installPackFiles } = require('./mrpack');
+const { sanitizeSharePack, buildSharePack } = require('./share-pack');
 const { getGameState } = require('./launcher');
 const { forgetProfile } = require('./playtime');
 
@@ -152,6 +153,53 @@ async function importModpack(filePath) {
 }
 
 // ---------------------------------------------------------------------------
+// Arkadaşla paket paylaşımı (mesaj eki)
+// ---------------------------------------------------------------------------
+
+/** Profilin Modrinth içeriğinden paylaşılabilir paket */
+async function sharePack(profile) {
+  return { ok: true, pack: buildSharePack(profile, await modrinth.installedItems(profile.gameDir)) };
+}
+
+/** Arkadaştan gelen paketi yeni bir profile kurar. from: gönderenin kullanıcı adı (yalnızca görüntü için) */
+async function installSharedPack(rawPack, rawFrom) {
+  const pack = sanitizeSharePack(rawPack);
+  if (!pack) throw new GameError('invalidShare');
+  let loaderVersion = pack.loaderVersion;
+  if (pack.loader !== 'vanilla' && !loaderVersion) {
+    loaderVersion = pickDefault((await listLoaderVersions(pack.loader, pack.mcVersion)).versions)?.version;
+    if (!loaderVersion) throw new GameError('noLoaderForVersion', `${pack.loader} is not available for ${pack.mcVersion}`);
+  }
+  const record = await createProfileRecord({
+    name: pack.name,
+    mcVersion: pack.mcVersion,
+    loader: pack.loader,
+    loaderVersion,
+    source: { type: 'share', name: pack.name, from: typeof rawFrom === 'string' ? rawFrom : null },
+  });
+
+  return withProfileBusy(record.id, async () => {
+    let profile;
+    let result;
+    try {
+      profile = await setupLoader(record);
+      result = await modrinth.installExactVersions(withDir(profile), pack.items, {
+        onProgress: (p) => progress({ profileId: record.id, kind: 'mod', projectId: p.projectId, title: p.title, current: p.received, total: p.total }),
+      });
+    } catch (err) {
+      await rollback(record.id);
+      throw err;
+    }
+    // Hiçbir şey kurulamadıysa boş profil bırakma
+    if (!result.installed.length) {
+      await rollback(record.id);
+      throw new GameError('shareNothingInstalled');
+    }
+    return { ok: true, profile: withDir(profile), installed: result.installed.length, missing: result.missing };
+  });
+}
+
+// ---------------------------------------------------------------------------
 // IPC
 // ---------------------------------------------------------------------------
 
@@ -204,6 +252,10 @@ function registerContentIpc(trustedWindow, windowGetter) {
       return error ? { error: 'openFailed', detail: error } : { ok: true };
     }),
   );
+
+  // --- Arkadaşla paylaşım ---
+  ipcMain.handle('profiles:sharePack', guard((id) => sharePack(profileArg(id))));
+  ipcMain.handle('profiles:installShared', guard(installSharedPack));
 
   // --- Loader sürümleri ---
   ipcMain.handle(
@@ -260,4 +312,4 @@ function registerContentIpc(trustedWindow, windowGetter) {
   );
 }
 
-module.exports = { registerContentIpc, createProfile, importModpack, inspectModpack };
+module.exports = { registerContentIpc, createProfile, importModpack, inspectModpack, sharePack, installSharedPack };

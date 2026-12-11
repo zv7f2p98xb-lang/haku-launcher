@@ -139,6 +139,10 @@ Arayüzde okuma/yazma: `SettingsView` içinde `gameSettings.settings.<alan>` ve 
 - Mesajlaşma (yalnızca kabul edilmiş arkadaşlar): `supabase/messages.sql` (RLS + hız sınırı + RPC'ler), ana süreçte
   `window.haku.social.{listConversations,getMessages,sendMessage,markRead}`, arayüzde `ChatPanel` (Friends ekranı).
   Realtime kapalı: açık sohbet 4 sn, okunmamış özet 15 sn'de bir yoklanır.
+- Mesajla mod paketi: `supabase/message_packs.sql` (messages.attachment jsonb). Paket = Modrinth proje/sürüm kimlikleri
+  listesi (dosya yok), `electron/game/share-pack.js` ile her girişte doğrulanır; alıcı `profiles.installShared` ile yeni
+  profile kurar (`modrinth.installExactVersions`: sürüm-proje eşleşmesi + uyumluluk + hash doğrulaması). Gönderme:
+  `profiles.sharePack(id)` → `social.sendMessage(friendId, body, pack)`.
 - Otomatik güncelleme: `electron/updater.js` (electron-updater, GitHub Releases). Kendiliğinden kontrol (açılış, saatte bir,
   internet geri gelince) + arka planda indirme; KURULUM her zaman kullanıcıya sorulur (`UpdatePrompt` penceresi), kapanışta
   sessiz kurulum yok. Renderer: `window.haku.updates` `{ status, check(reason), install, onStatus }`, `src/hooks/useUpdates.js`,

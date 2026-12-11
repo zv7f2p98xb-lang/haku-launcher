@@ -53,6 +53,8 @@ export default function useProfiles() {
   const importModpack = useCallback((path) => run((a) => a.importModpack(path)), [run]);
   const rename = useCallback((id, name) => run((a) => a.rename(id, name)), [run]);
   const remove = useCallback((id, opts) => run((a) => a.remove(id, opts)), [run]);
+  // Arkadaştan mesajla gelen paketi yeni profile kurar
+  const installShared = useCallback((pack, from) => run((a) => a.installShared(pack, from)), [run]);
 
   return {
     profiles,
@@ -63,6 +65,7 @@ export default function useProfiles() {
     importModpack,
     rename,
     remove,
+    installShared,
     clearProgress: useCallback(clearProgress, []),
   };
 }
