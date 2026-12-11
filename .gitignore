@@ -3,3 +3,7 @@ dist/
 out/
 *.log
 release/
+
+# Kişisel notlar: GitHub'a gönderilmez (yalnızca yerelde)
+HAKU_DEVLOG.md
+HAKU_GEMINI_BRIEF.md
