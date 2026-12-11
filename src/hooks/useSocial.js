@@ -167,7 +167,7 @@ export function useSocial() {
     [refresh],
   );
 
-  /** Profil fotoğrafı: ana süreç dosya seçtirir ve yükler; başarıda oturumdaki kullanıcı güncellenir */
+  /** Profil fotoğrafı değişince oturumdaki kullanıcı güncellenir */
   const updateAvatar = useCallback(
     (call) => async () => {
       const res = await call();
@@ -176,7 +176,10 @@ export function useSocial() {
     },
     [],
   );
-  const chooseAvatar = useCallback(() => updateAvatar(() => api()?.chooseAvatar())(), [updateAvatar]);
+  // Fotoğraf iki adımda: seç (önizleme döner) → kırpma penceresinde onayla ve yükle
+  const pickAvatar = useCallback(() => api()?.pickAvatar(), []);
+  const uploadAvatar = useCallback((id, crop) => updateAvatar(() => api()?.uploadAvatar(id, crop))(), [updateAvatar]);
+  const discardAvatar = useCallback(() => api()?.discardAvatar(), []);
   const removeAvatar = useCallback(() => updateAvatar(() => api()?.removeAvatar())(), [updateAvatar]);
 
   const sendFriendRequest = useCallback((username) => mutate((u) => api()?.sendFriendRequest(u))(username), [mutate]);
@@ -201,7 +204,9 @@ export function useSocial() {
     sendFriendRequest,
     acceptRequest,
     removeFriendship,
-    chooseAvatar,
+    pickAvatar,
+    uploadAvatar,
+    discardAvatar,
     removeAvatar,
     conversations: convos.byFriend,
     unreadMessages: convos.unreadTotal,

@@ -1,19 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Loader2, Plus, RefreshCw, Server, Trash2, Wifi, WifiOff, X } from 'lucide-react';
+import { ChevronDown, Globe, Loader2, Plus, RefreshCw, Server, Trash2, Users, Wifi, WifiOff, X } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext.jsx';
 import { accountErrorText } from './AccountsCard.jsx';
 import { INPUT_CLASS, PRIMARY_BUTTON } from './ui.jsx';
+import Avatar from './Avatar.jsx';
+import { useFriendWorlds } from '../hooks/useFriendWorlds.js';
+
+const LOADER_NAMES = { vanilla: 'Vanilla', fabric: 'Fabric', quilt: 'Quilt', forge: 'Forge', neoforge: 'NeoForge' };
+
+/** Arkadaşın dünyasına hangi profille girilecek: önce ondan gelen paket, sonra seçili profil, sonra son oynanan */
+export function profileForWorld(profiles, world, activeProfile) {
+  const matches = profiles.filter((p) => p.mcVersion === world.mcVersion && p.loader === world.loader);
+  const fromHost = matches.find((p) => p.source?.type === 'share' && p.source.from?.toLowerCase() === world.username.toLowerCase());
+  if (fromHost) return fromHost;
+  if (activeProfile && matches.some((p) => p.id === activeProfile.id)) return activeProfile;
+  return [...matches].sort((a, b) => (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0))[0] ?? null;
+}
 
 /**
  * Ana sayfanın sağ üstünde açılır "Hızlı Sunucu Girişi" paneli.
  * Karta tıklamak oyunu seçili sürüm/profille başlatıp doğrudan o sunucuya bağlar.
  */
-export default function QuickJoin({ servers, onJoin, disabled, targetLabel }) {
+export default function QuickJoin({ servers, onJoin, disabled, targetLabel, signedIn, profiles = [], activeProfile, onJoinFriend, gameBusy }) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const panelRef = useRef(null);
   const { pingAll } = servers;
+  const friendWorlds = useFriendWorlds(signedIn, open);
 
   // Panel açılınca sunucuların durumunu sorgula
   useEffect(() => {
@@ -47,6 +61,12 @@ export default function QuickJoin({ servers, onJoin, disabled, targetLabel }) {
         {t('quickJoin.title')}
         {servers.servers.length > 0 && (
           <span className="rounded-md bg-cyan-400/15 px-1.5 text-[10px] text-cyan-300 tabular-nums">{servers.servers.length}</span>
+        )}
+        {friendWorlds.worlds.length > 0 && (
+          <span className="flex items-center gap-1 rounded-md bg-emerald-400/15 px-1.5 text-[10px] text-emerald-300 tabular-nums" title={t('quickJoin.friends.title')}>
+            <Users className="size-3" />
+            {friendWorlds.worlds.length}
+          </span>
         )}
         <ChevronDown className={`size-3.5 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
@@ -102,9 +122,117 @@ export default function QuickJoin({ servers, onJoin, disabled, targetLabel }) {
               {t('quickJoin.add')}
             </button>
           )}
+
+          <FriendWorlds
+            signedIn={signedIn}
+            state={friendWorlds}
+            profiles={profiles}
+            activeProfile={activeProfile}
+            disabled={gameBusy}
+            onJoin={(world, profile) => {
+              setOpen(false);
+              onJoinFriend?.(world, profile);
+            }}
+          />
         </div>
       )}
     </div>
+  );
+}
+
+function FriendWorlds({ signedIn, state, profiles, activeProfile, disabled, onJoin }) {
+  const { t } = useLanguage();
+  let body;
+  if (!signedIn) {
+    body = <p className="px-2 py-2 text-[11px] leading-relaxed text-zinc-500">{t('quickJoin.friends.signedOut')}</p>;
+  } else if (state.error && !state.worlds.length) {
+    body = (
+      <p className="px-2 py-2 text-[11px] text-red-300">
+        {state.error === 'worldsNotSetUp' ? t('quickJoin.friends.notSetUp') : t('quickJoin.friends.error')}
+      </p>
+    );
+  } else if (!state.worlds.length) {
+    body = <p className="px-2 py-2 text-[11px] leading-relaxed text-zinc-500">{t('quickJoin.friends.empty')}</p>;
+  } else {
+    body = (
+      <ul className="space-y-1.5">
+        {state.worlds.map((world) => (
+          <FriendWorldCard
+            key={world.hostId}
+            world={world}
+            profile={profileForWorld(profiles, world, activeProfile)}
+            disabled={disabled}
+            onJoin={onJoin}
+          />
+        ))}
+      </ul>
+    );
+  }
+
+  return (
+    <section className="mt-3 border-t border-white/5 pt-3" aria-label={t('quickJoin.friends.title')}>
+      <div className="mb-2 flex items-center justify-between px-1">
+        <p className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-zinc-400 uppercase">
+          <Users className="size-3.5" />
+          {t('quickJoin.friends.title')}
+        </p>
+        {signedIn && (
+          <button
+            type="button"
+            onClick={state.refresh}
+            aria-label={t('quickJoin.refresh')}
+            title={t('quickJoin.refresh')}
+            className="rounded-md p-1 text-zinc-500 transition-colors hover:bg-white/5 hover:text-zinc-200"
+          >
+            <RefreshCw className={`size-3.5 ${state.loading ? 'animate-spin' : ''}`} />
+          </button>
+        )}
+      </div>
+      {state.hosting && (
+        <p className="mb-2 flex items-center gap-1.5 rounded-lg bg-emerald-400/10 px-2 py-1.5 text-[11px] font-semibold text-emerald-300">
+          <Globe className="size-3.5 shrink-0" />
+          <span className="truncate">{t('quickJoin.friends.hosting')}</span>
+        </p>
+      )}
+      {body}
+    </section>
+  );
+}
+
+function FriendWorldCard({ world, profile, disabled, onJoin }) {
+  const { t } = useLanguage();
+  const loader = LOADER_NAMES[world.loader] ?? world.loader;
+  const canJoin = Boolean(profile) && !disabled;
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => onJoin(world, profile)}
+        disabled={!canJoin}
+        aria-label={t('quickJoin.friends.join', { username: world.username })}
+        title={profile ? t('quickJoin.friends.joinWith', { profile: profile.name }) : undefined}
+        className="flex w-full items-center gap-3 rounded-xl border border-emerald-400/15 bg-emerald-400/[0.04] p-2.5 text-left transition-colors hover:border-emerald-300/50 hover:bg-emerald-400/[0.09] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-emerald-400/15 disabled:hover:bg-emerald-400/[0.04]"
+      >
+        <span className="relative shrink-0">
+          <Avatar name={world.username} url={world.avatarUrl} />
+          <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-emerald-400 ring-2 ring-zinc-900" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold text-zinc-100">@{world.username}</span>
+          <span className="block truncate text-[11px] text-zinc-400">
+            {world.profileName ? `${world.profileName} · ` : ''}
+            {world.mcVersion} · {loader}
+          </span>
+          {profile ? (
+            <span className="mt-0.5 block truncate text-[11px] text-emerald-300/90">{t('quickJoin.friends.joinWith', { profile: profile.name })}</span>
+          ) : (
+            <span className="mt-0.5 block text-[11px] leading-snug text-amber-200/80">
+              {t('quickJoin.friends.needsPack', { loader, version: world.mcVersion, username: world.username })}
+            </span>
+          )}
+        </span>
+      </button>
+    </li>
   );
 }
 

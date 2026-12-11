@@ -253,6 +253,12 @@ export default function App() {
                 onJoinServer={(server) =>
                   activeProfile ? playProfile(activeProfile.id, { serverId: server.id }) : play(version, { serverId: server.id })
                 }
+                socialSignedIn={socialSignedIn}
+                onJoinFriend={(world, profile) => {
+                  // Katılınan profil seçili profil olsun: oyun kapanınca ana sayfa aynı profili göstersin
+                  setProfileId(profile.id);
+                  playProfile(profile.id, { friendWorld: { address: world.address, name: world.username } });
+                }}
                 crash={crash}
                 onDismissAlert={dismissAlert}
                 onOpenSettings={openSettings}

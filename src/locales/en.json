@@ -50,7 +50,8 @@
       "assets": "Downloading assets...",
       "assetsCopy": "Preparing legacy assets...",
       "launching": "Starting Minecraft...",
-      "loader": "Installing mod loader..."
+      "loader": "Installing mod loader...",
+      "friends": "Setting up friend play..."
     },
     "play": {
       "idle": "PLAY",
@@ -530,7 +531,18 @@
     "pinging": "Checking…",
     "offline": "Can't reach server",
     "players": "{{online}}/{{max}} online",
-    "ping": "{{ms}} ms"
+    "ping": "{{ms}} ms",
+    "friends": {
+      "title": "Friends",
+      "signedOut": "Sign in to your Haku account to see your friends' worlds.",
+      "empty": "No friends are hosting right now. Open a world to LAN in a modded profile and your friends can join it here.",
+      "hosting": "Your world is open to friends",
+      "join": "Join @{{username}}",
+      "needsPack": "You need a {{loader}} {{version}} profile. Ask @{{username}} to send their modpack.",
+      "joinWith": "Joins with {{profile}}",
+      "notSetUp": "Friend worlds aren't set up on the server yet.",
+      "error": "Couldn't load friends' worlds."
+    }
   },
   "playtime": {
     "played": "{{time}} played",
@@ -782,6 +794,8 @@
       "invalidImage": "That file isn't a PNG or JPEG image Haku can read.",
       "imageTooLarge": "That image is too large (max 15 MB).",
       "avatarNotSetUp": "Profile pictures aren't set up on the server yet.",
+      "avatarExpired": "That photo is no longer available. Choose it again.",
+      "worldsNotSetUp": "Friend worlds aren't set up on the server yet.",
       "messagesNotSetUp": "Messaging isn't set up on the server yet.",
       "notFriends": "You can only message your friends.",
       "emptyMessage": "Write a message first.",
@@ -795,7 +809,15 @@
     "avatar": {
       "add": "Add photo",
       "change": "Change photo",
-      "remove": "Remove photo"
+      "remove": "Remove photo",
+      "cropTitle": "Crop your photo",
+      "cropHint": "Drag to move, scroll or use the slider to zoom.",
+      "cropArea": "Photo crop area. Arrow keys move, plus and minus zoom.",
+      "preview": "Preview",
+      "zoom": "Zoom",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "save": "Save photo"
     },
     "chat": {
       "open": "Message",

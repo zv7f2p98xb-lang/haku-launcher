@@ -1,10 +1,12 @@
-const { dialog, ipcMain, nativeImage } = require('electron');
+const { app, dialog, ipcMain, nativeImage } = require('electron');
+const crypto = require('node:crypto');
 const fsp = require('node:fs/promises');
 
 const { getClient, currentSession, resetRestore, isNetworkError } = require('./client');
 const { getConfig } = require('./config');
 const sessionStore = require('./session-store');
 const { sanitizeSharePack } = require('../game/share-pack');
+const lanHost = require('../game/lan-host');
 
 // ---------------------------------------------------------------------------
 // Haku hesabı (e-posta + şifre + benzersiz kullanıcı adı) ve arkadaşlık sistemi.
@@ -50,7 +52,9 @@ const MESSAGES = {
   invalidImage: "That file isn't a PNG or JPEG image Haku can read.",
   imageTooLarge: 'That image is too large (max 15 MB).',
   avatarNotSetUp: "Profile pictures aren't set up on the server yet.",
+  avatarExpired: 'That photo is no longer available. Choose it again.',
   messagesNotSetUp: "Messaging isn't set up on the server yet.",
+  worldsNotSetUp: "Friend worlds aren't set up on the server yet.",
   notFriends: 'You can only message your friends.',
   emptyMessage: 'Write a message first.',
   messageTooLong: `Messages can be up to ${MESSAGE_MAX} characters.`,
@@ -220,6 +224,7 @@ async function signIn(input) {
 }
 
 async function signOut() {
+  await withdrawWorld();
   const c = getClient();
   if (c) {
     try {
@@ -341,26 +346,41 @@ async function removeFriendship(rawId) {
 // Profil fotoğrafı
 // ---------------------------------------------------------------------------
 
-/** Dosyayı okuyup ortadan kare kırpar, 256×256 PNG'ye (gerekirse JPEG) çevirir */
-async function prepareAvatar(file) {
+// Seçilen fotoğraf kırpma penceresi kapanana kadar ana süreçte bekler; renderer yalnızca önizleme ve
+// kırpma kutusunu (kaynak piksel cinsinden) görür, dosya yoluna ya da ham dosyaya erişmez.
+const AVATAR_PREVIEW_MAX = 1024;
+const AVATAR_CROP_MIN = 16;
+const AVATAR_PENDING_TTL_MS = 15 * 60 * 1000;
+let pendingAvatar = null; // { id, userId, image, width, height, expires }
+
+/** Dosyayı okur ve doğrular → nativeImage */
+async function readAvatarImage(file) {
   const stat = await fsp.stat(file).catch(() => null);
   if (!stat?.isFile()) fail('invalidImage');
   if (stat.size > AVATAR_INPUT_MAX_BYTES) fail('imageTooLarge');
   const image = nativeImage.createFromBuffer(await fsp.readFile(file));
   if (image.isEmpty()) fail('invalidImage');
+  return image;
+}
 
-  const { width, height } = image.getSize();
-  const side = Math.min(width, height);
-  const square = image.crop({
-    x: Math.floor((width - side) / 2),
-    y: Math.floor((height - side) / 2),
-    width: side,
-    height: side,
-  });
-  const resized = side > AVATAR_SIZE ? square.resize({ width: AVATAR_SIZE, height: AVATAR_SIZE, quality: 'best' }) : square;
+/** Kare kırpar, 256×256 PNG'ye (gerekirse JPEG) çevirir */
+function encodeAvatar(image, crop) {
+  const square = image.crop(crop);
+  const resized = crop.width > AVATAR_SIZE ? square.resize({ width: AVATAR_SIZE, height: AVATAR_SIZE, quality: 'best' }) : square;
   const png = resized.toPNG();
   if (png.length <= AVATAR_MAX_BYTES) return { data: png, ext: 'png', contentType: 'image/png' };
   return { data: resized.toJPEG(88), ext: 'jpg', contentType: 'image/jpeg' };
+}
+
+/** Kırpma kutusunu doğrular; görüntü sınırlarına sığdırır */
+function avatarCrop(raw, width, height) {
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : fail('invalidInput'));
+  let size = num(raw?.size);
+  const maxSide = Math.min(width, height);
+  size = Math.min(Math.max(size, Math.min(AVATAR_CROP_MIN, maxSide)), maxSide);
+  const x = Math.min(Math.max(num(raw?.x), 0), width - size);
+  const y = Math.min(Math.max(num(raw?.y), 0), height - size);
+  return { x, y, width: size, height: size };
 }
 
 function mapAvatarError(err) {
@@ -376,12 +396,12 @@ async function removeStoredAvatar(c, avatarPath) {
   await c.storage.from(AVATAR_BUCKET).remove([avatarPath]).catch(() => {});
 }
 
-/** Dosya seçtirir ve profil fotoğrafı yapar. Vazgeçilirse { canceled: true } */
-async function chooseAvatar(win) {
+/**
+ * 1. adım: dosya seçtirir, doğrular ve kırpma penceresi için önizleme döner.
+ * → { ok, id, preview (data URL), width, height } | { canceled: true }
+ */
+async function pickAvatar(win) {
   const session = await requireSession();
-  const c = requireClient();
-  const me = session.user.id;
-
   const { canceled, filePaths } = await dialog.showOpenDialog(win, {
     title: 'Choose a profile picture',
     properties: ['openFile'],
@@ -389,7 +409,23 @@ async function chooseAvatar(win) {
   });
   if (canceled || !filePaths?.[0]) return { canceled: true };
 
-  const avatar = await prepareAvatar(filePaths[0]);
+  const image = await readAvatarImage(filePaths[0]);
+  const { width, height } = image.getSize();
+  const scale = Math.min(1, AVATAR_PREVIEW_MAX / Math.max(width, height));
+  const preview = scale < 1 ? image.resize({ width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)), quality: 'good' }) : image;
+  pendingAvatar = { id: crypto.randomUUID(), userId: session.user.id, image, width, height, expires: Date.now() + AVATAR_PENDING_TTL_MS };
+  return { ok: true, id: pendingAvatar.id, preview: preview.toDataURL(), width, height };
+}
+
+/** 2. adım: seçilen fotoğrafı verilen kare kutudan kırpıp yükler. crop: { x, y, size } kaynak piksel */
+async function uploadAvatar(id, rawCrop) {
+  const session = await requireSession();
+  const c = requireClient();
+  const me = session.user.id;
+  const pending = pendingAvatar;
+  if (!pending || pending.id !== id || pending.userId !== me || pending.expires < Date.now()) fail('avatarExpired');
+
+  const avatar = encodeAvatar(pending.image, avatarCrop(rawCrop, pending.width, pending.height));
   const previous = (await profileOf(me))?.avatar_path ?? null;
   // Her yüklemede yeni ad: önbellekteki eski resim gösterilmesin
   const objectPath = `${me}/avatar-${Date.now()}.${avatar.ext}`;
@@ -406,7 +442,14 @@ async function chooseAvatar(win) {
   }
   if (previous && previous !== objectPath) await removeStoredAvatar(c, previous);
   avatarsAvailable = true;
+  if (pendingAvatar === pending) pendingAvatar = null;
   return { ok: true, user: publicUser(session.user, await profileOf(me)) };
+}
+
+/** Kırpma penceresi kapatıldı: bekleyen fotoğrafı bellekten at */
+function discardAvatar() {
+  pendingAvatar = null;
+  return { ok: true };
 }
 
 async function removeAvatar() {
@@ -555,7 +598,132 @@ function toResult(err) {
   return { error: e.code, message: e.message };
 }
 
+// ---------------------------------------------------------------------------
+// Arkadaş dünyaları: e4mc ile internete açılan LAN dünyasının adresi arkadaşlara ilan edilir
+// ---------------------------------------------------------------------------
+
+const WORLD_TTL_MS = 3 * 60 * 1000; // bu süredir yenilenmeyen ilan gösterilmez (launcher çöktüyse)
+const WORLD_HEARTBEAT_MS = 60 * 1000;
+const WORLD_LOADERS = new Set(['vanilla', 'fabric', 'quilt', 'forge', 'neoforge']);
+const VERSION_RE = /^[A-Za-z0-9._+ -]{1,64}$/;
+let announced = null; // { userId, row }
+let heartbeat = null;
+// İlan / geri çekme sırayla çalışır: çabuk açılıp kapanan dünyada geri çekme ilandan önce bitmesin
+let worldQueue = Promise.resolve();
+const queueWorld = (fn) => {
+  worldQueue = worldQueue.then(fn, fn).catch(() => {});
+  return worldQueue;
+};
+
+function mapWorldError(err) {
+  const code = String(err?.code ?? '');
+  if (code === '42P01' || code === 'PGRST205' || /friend_worlds/.test(String(err?.message ?? ''))) return new SocialError('worldsNotSetUp');
+  return mapError(err);
+}
+
+const cleanProfileName = (v) => {
+  if (typeof v !== 'string') return null;
+  const name = v.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 48);
+  return name || null;
+};
+
+function announceWorld(world) {
+  return queueWorld(async () => {
+    clearInterval(heartbeat);
+    heartbeat = null;
+    announced = null;
+    if (!getClient() || !lanHost.isE4mcAddress(world?.address)) return;
+    let session;
+    try {
+      session = await currentSession();
+    } catch {
+      return;
+    }
+    if (!session) return;
+    const c = getClient();
+    const row = {
+      host_id: session.user.id,
+      address: world.address,
+      mc_version: VERSION_RE.test(world.mcVersion ?? '') ? world.mcVersion : 'unknown',
+      loader: WORLD_LOADERS.has(world.loader) ? world.loader : 'vanilla',
+      profile_name: cleanProfileName(world.profileName),
+    };
+    const { error } = await c.from('friend_worlds').upsert(row, { onConflict: 'host_id' });
+    if (error) return;
+    announced = { userId: session.user.id, row };
+    heartbeat = setInterval(() => {
+      c.from('friend_worlds').upsert(row, { onConflict: 'host_id' }).then(() => {}, () => {});
+    }, WORLD_HEARTBEAT_MS);
+  });
+}
+
+function withdrawWorld() {
+  return queueWorld(async () => {
+    clearInterval(heartbeat);
+    heartbeat = null;
+    const previous = announced;
+    announced = null;
+    const c = getClient();
+    if (!previous || !c) return;
+    await c.from('friend_worlds').delete().eq('host_id', previous.userId);
+  });
+}
+
+/** Arkadaşların şu an açık dünyaları. → { worlds: [...], hosting: { address, profileName } | null } */
+async function listFriendWorlds() {
+  const session = await requireSession();
+  const me = session.user.id;
+  const c = requireClient();
+  const { data, error } = await c
+    .from('friend_worlds')
+    .select('host_id, address, mc_version, loader, profile_name, updated_at')
+    .neq('host_id', me)
+    .order('updated_at', { ascending: false })
+    .limit(50);
+  if (error) throw mapWorldError(error);
+
+  const fresh = data.filter(
+    (row) =>
+      UUID_RE.test(row.host_id) &&
+      lanHost.isE4mcAddress(row.address) &&
+      VERSION_RE.test(row.mc_version) &&
+      WORLD_LOADERS.has(row.loader) &&
+      Date.now() - Date.parse(row.updated_at) < WORLD_TTL_MS,
+  );
+  const users = new Map();
+  if (fresh.length) for (const u of await fetchUsers((q) => q.in('id', fresh.map((row) => row.host_id)))) users.set(u.id, u);
+
+  const worlds = fresh
+    .filter((row) => users.get(row.host_id)?.username)
+    .map((row) => ({
+      hostId: row.host_id,
+      username: users.get(row.host_id).username,
+      avatarUrl: avatarUrl(users.get(row.host_id).avatar_path),
+      address: row.address,
+      mcVersion: row.mc_version,
+      loader: row.loader,
+      profileName: cleanProfileName(row.profile_name),
+      updatedAt: row.updated_at,
+    }));
+  const mine = announced?.userId === me ? { address: announced.row.address, profileName: announced.row.profile_name } : null;
+  return { worlds, hosting: mine };
+}
+
+function watchHostedWorlds() {
+  lanHost.events.on('hosted', (world) => announceWorld(world));
+  lanHost.events.on('closed', () => withdrawWorld());
+  // Uygulama kapanırken ilan geri çekilsin (en fazla 3 sn beklenir)
+  let quitting = false;
+  app.on('before-quit', (event) => {
+    if (quitting || !announced) return;
+    event.preventDefault();
+    quitting = true;
+    Promise.race([withdrawWorld(), new Promise((resolve) => setTimeout(resolve, 3000))]).finally(() => app.quit());
+  });
+}
+
 function registerSocialIpc(trustedWindow) {
+  watchHostedWorlds();
   const guard = (handler) => async (event, ...args) => {
     if (!trustedWindow(event)) return { error: 'unauthorized' };
     try {
@@ -575,20 +743,23 @@ function registerSocialIpc(trustedWindow) {
   ipcMain.handle('social:acceptRequest', guard(acceptRequest));
   ipcMain.handle('social:removeFriendship', guard(removeFriendship));
   // Dosya seçme penceresi IPC'yi gönderen pencereye bağlanır
-  ipcMain.handle('social:chooseAvatar', async (event) => {
+  ipcMain.handle('social:pickAvatar', async (event) => {
     const win = trustedWindow(event);
     if (!win) return { error: 'unauthorized' };
     try {
-      return await chooseAvatar(win);
+      return await pickAvatar(win);
     } catch (err) {
       return toResult(err);
     }
   });
+  ipcMain.handle('social:uploadAvatar', guard(uploadAvatar));
+  ipcMain.handle('social:discardAvatar', guard(discardAvatar));
   ipcMain.handle('social:removeAvatar', guard(removeAvatar));
   ipcMain.handle('social:listConversations', guard(listConversations));
   ipcMain.handle('social:getMessages', guard(getMessages));
   ipcMain.handle('social:sendMessage', guard(sendMessage));
   ipcMain.handle('social:markRead', guard(markRead));
+  ipcMain.handle('social:listFriendWorlds', guard(listFriendWorlds));
 }
 
 module.exports = {
@@ -602,9 +773,11 @@ module.exports = {
   sendFriendRequest,
   acceptRequest,
   removeFriendship,
-  chooseAvatar,
+  pickAvatar,
+  uploadAvatar,
+  discardAvatar,
   removeAvatar,
-  prepareAvatar,
+  listFriendWorlds,
   listConversations,
   getMessages,
   sendMessage,

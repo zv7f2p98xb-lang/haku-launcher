@@ -190,8 +190,11 @@ contextBridge.exposeInMainWorld('haku', {
     sendFriendRequest: (username) => ipcRenderer.invoke('social:sendFriendRequest', username),
     acceptRequest: (friendshipId) => ipcRenderer.invoke('social:acceptRequest', friendshipId),
     removeFriendship: (friendshipId) => ipcRenderer.invoke('social:removeFriendship', friendshipId),
-    /** Dosya seçtirir, kırpar, yükler → { ok, user } | { canceled } | { error } */
-    chooseAvatar: () => ipcRenderer.invoke('social:chooseAvatar'),
+    /** Dosya seçtirir → { ok, id, preview, width, height } | { canceled } | { error } */
+    pickAvatar: () => ipcRenderer.invoke('social:pickAvatar'),
+    /** Seçilen fotoğrafı kırpıp yükler; crop: { x, y, size } (kaynak piksel) → { ok, user } | { error } */
+    uploadAvatar: (id, crop) => ipcRenderer.invoke('social:uploadAvatar', id, crop),
+    discardAvatar: () => ipcRenderer.invoke('social:discardAvatar'),
     removeAvatar: () => ipcRenderer.invoke('social:removeAvatar'),
     /** { conversations: [{ friendId, lastBody, lastAt, lastFromMe, unread }], unreadTotal } */
     listConversations: () => ipcRenderer.invoke('social:listConversations'),
@@ -200,5 +203,7 @@ contextBridge.exposeInMainWorld('haku', {
     /** attachment: isteğe bağlı mod paketi (profiles.sharePack → pack) */
     sendMessage: (friendId, body, attachment) => ipcRenderer.invoke('social:sendMessage', friendId, body, attachment ?? null),
     markRead: (friendId) => ipcRenderer.invoke('social:markRead', friendId),
+    /** Arkadaşların açık dünyaları → { worlds: [{ hostId, username, avatarUrl, address, mcVersion, loader, profileName }], hosting } */
+    listFriendWorlds: () => ipcRenderer.invoke('social:listFriendWorlds'),
   },
 });

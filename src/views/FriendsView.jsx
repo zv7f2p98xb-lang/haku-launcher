@@ -22,6 +22,7 @@ import { hasTranslation, useLanguage } from '../i18n/LanguageContext.jsx';
 import { INPUT_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON } from '../components/ui.jsx';
 import Avatar from '../components/Avatar.jsx';
 import ChatPanel from '../components/ChatPanel.jsx';
+import AvatarCropDialog from '../components/AvatarCropDialog.jsx';
 import { playError, playSuccess } from '../audio/sfx.js';
 
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,20}$/;
@@ -322,6 +323,10 @@ function SignedIn({ social, profiles, onOpenProfile }) {
   const [signingOut, setSigningOut] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarFeedback, setAvatarFeedback] = useState(null);
+  // Kırpma penceresi: { id, preview, width, height }
+  const [cropping, setCropping] = useState(null);
+  const [cropBusy, setCropBusy] = useState(false);
+  const [cropError, setCropError] = useState(null);
   const [chatWith, setChatWith] = useState(null); // arkadaşın kullanıcı id'si
   const chatFriend = chatWith ? friends.find((f) => f.userId === chatWith) : null;
   // Arkadaşlıktan çıkarılan kişiyle sohbet kapanır
@@ -329,6 +334,40 @@ function SignedIn({ social, profiles, onOpenProfile }) {
     if (chatWith && !chatFriend) setChatWith(null);
   }, [chatWith, chatFriend]);
   const closeChat = useCallback(() => setChatWith(null), []);
+
+  /** Fotoğraf seçilince kırpma penceresi açılır; yükleme oradan yapılır */
+  const pickAvatar = async () => {
+    if (avatarBusy) return;
+    setAvatarBusy(true);
+    setAvatarFeedback(null);
+    const res = await social.pickAvatar();
+    setAvatarBusy(false);
+    if (!res || res.canceled) return;
+    if (!res.ok) {
+      playError();
+      setAvatarFeedback({ kind: 'error', text: errorText(res) });
+      return;
+    }
+    setCropError(null);
+    setCropping(res);
+  };
+  const saveCrop = async (crop) => {
+    setCropBusy(true);
+    setCropError(null);
+    const res = await social.uploadAvatar(cropping.id, crop);
+    setCropBusy(false);
+    if (res?.ok) {
+      playSuccess();
+      setCropping(null);
+      return;
+    }
+    playError();
+    setCropError(errorText(res ?? { error: 'unknown' }));
+  };
+  const cancelCrop = useCallback(() => {
+    setCropping(null);
+    social.discardAvatar();
+  }, [social]);
 
   const changeAvatar = async (call) => {
     if (avatarBusy) return;
@@ -388,7 +427,7 @@ function SignedIn({ social, profiles, onOpenProfile }) {
       <div className="glass flex flex-wrap items-center gap-4 rounded-2xl px-5 py-4">
         <button
           type="button"
-          onClick={() => changeAvatar(social.chooseAvatar)}
+          onClick={pickAvatar}
           disabled={avatarBusy}
           aria-label={t('friends.avatar.change')}
           title={t('friends.avatar.change')}
@@ -415,7 +454,7 @@ function SignedIn({ social, profiles, onOpenProfile }) {
             <button
               type="button"
               disabled={avatarBusy}
-              onClick={() => changeAvatar(social.chooseAvatar)}
+              onClick={pickAvatar}
               className="text-sky-300 transition-colors hover:text-sky-200 disabled:opacity-50"
             >
               {user.avatarUrl ? t('friends.avatar.change') : t('friends.avatar.add')}
@@ -451,6 +490,7 @@ function SignedIn({ social, profiles, onOpenProfile }) {
       </div>
 
       {avatarFeedback && <Feedback result={avatarFeedback} />}
+      {cropping && <AvatarCropDialog image={cropping} busy={cropBusy} error={cropError} onSave={saveCrop} onCancel={cancelCrop} />}
 
       {/* Arkadaş ekle */}
       <form onSubmit={add} className="glass space-y-3 rounded-2xl p-5">

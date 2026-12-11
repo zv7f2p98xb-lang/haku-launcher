@@ -32,6 +32,8 @@ const {
 const { resolveJava, findJavaInstallations, probeJava, adoptiumUrl } = require('./java');
 const { getProfile, profileDir, updateProfile, isProfileBusy } = require('./profiles');
 const { installLoader, isLoaderInstalled, installerPath, installerVersionId } = require('./loaders');
+const lanHost = require('./lan-host');
+const modrinth = require('./modrinth');
 
 // ---------------------------------------------------------------------------
 // MCLC düzeltmeleri
@@ -194,7 +196,10 @@ function wireClient(client) {
     if (/fail|error|couldn't/i.test(text)) lastFailure = text.replace(/^\[MCLC\]:\s*/, '');
     log(/fail|error/i.test(text) ? 'error' : 'debug', text);
   });
-  client.on('data', (data) => log('game', data));
+  client.on('data', (data) => {
+    log('game', data);
+    lanHost.feed(data);
+  });
   client.on('progress', ({ type, task, total }) => {
     const stage = PROGRESS_STAGES[type];
     if (stage) progress(stage, task, total);
@@ -337,8 +342,9 @@ function restoreWindow() {
   win.focus();
 }
 
-function attachGameProcess(proc, client, settings, versionId, profileId, gameDir, scope) {
+function attachGameProcess(proc, client, settings, versionId, profileId, gameDir, scope, hostCtx) {
   gameProcess = proc;
+  lanHost.start(hostCtx);
   runningScope = scope;
   lastCrash = null;
   // Oynama süresi: profil varsa profile, yoksa sürüme yazılır
@@ -365,6 +371,7 @@ function attachGameProcess(proc, client, settings, versionId, profileId, gameDir
     clearTimeout(fallback);
     gameProcess = null;
     runningScope = null;
+    lanHost.stop();
     const { ms } = session.stop();
     const crashed = code !== 0;
     log(crashed ? 'error' : 'info', `[Haku]: Minecraft exited (exit code ${code}).`);
@@ -445,8 +452,19 @@ function supportsQuickPlay(mcVersion) {
   return major > 1 || minor >= 20;
 }
 
-/** launch seçeneklerindeki sunucu kimliğinden MCLC quickPlay alanını üretir */
-function quickPlayFor(serverId, mcVersion) {
+/**
+ * launch seçeneklerinden MCLC quickPlay alanını üretir: kayıtlı sunucu (serverId) ya da
+ * arkadaşın e4mc ile açtığı dünya (friendWorld: { address, name }).
+ */
+function quickPlayFor({ serverId = null, friendWorld = null } = {}, mcVersion) {
+  if (friendWorld != null) {
+    const address = typeof friendWorld.address === 'string' ? friendWorld.address.toLowerCase() : '';
+    if (!lanHost.isE4mcAddress(address)) throw new GameError('invalidServerAddress');
+    const name = typeof friendWorld.name === 'string' && /^[A-Za-z0-9_]{1,32}$/.test(friendWorld.name) ? `@${friendWorld.name}` : address;
+    const server = { id: null, name, address };
+    if (supportsQuickPlay(mcVersion)) return { server, quickPlay: { type: 'multiplayer', identifier: address } };
+    return { server, quickPlay: { type: 'legacy', identifier: `${address}:25565` } };
+  }
   if (serverId == null) return null;
   const server = getServer(serverId);
   const parsed = parseAddress(server.address);
@@ -455,12 +473,12 @@ function quickPlayFor(serverId, mcVersion) {
   return { server, quickPlay: { type: 'legacy', identifier: `${parsed.host}:${parsed.port ?? 25565}` } };
 }
 
-async function runClient(options, settings, versionId, profileId, join = null) {
+async function runClient(options, settings, versionId, profileId, join = null, hostCtx = null) {
   options.authorization = await resolveAuth(settings);
   if (join) {
     options.quickPlay = join.quickPlay;
     log('info', `[Haku]: Joining ${join.server.name} (${join.server.address})`);
-    updateServer(join.server.id, { lastJoined: Date.now() });
+    if (join.server.id != null) updateServer(join.server.id, { lastJoined: Date.now() });
   }
   setPhase('downloading');
   const client = new HakuClient();
@@ -474,12 +492,12 @@ async function runClient(options, settings, versionId, profileId, join = null) {
   }
   const gameDir = options.overrides.gameDirectory ?? options.root;
   const scope = scopeForLaunch({ profileId, versionId, isolated: Boolean(options.overrides.gameDirectory) && !profileId });
-  attachGameProcess(proc, client, settings, versionId, profileId, gameDir, scope);
+  attachGameProcess(proc, client, settings, versionId, profileId, gameDir, scope, hostCtx ?? { profileId, profileName: null, mcVersion: versionId, loader: 'vanilla' });
   return { ok: true };
 }
 
 /** Sürüm seçiciden doğrudan (profilsiz, vanilla) başlatma */
-async function launchGame(versionId, { serverId = null } = {}) {
+async function launchGame(versionId, launchOptions = {}) {
   const blocked = precheck(versionId);
   if (blocked) return blocked;
 
@@ -488,7 +506,7 @@ async function launchGame(versionId, { serverId = null } = {}) {
   if (authBlocked) return authBlocked;
   let join;
   try {
-    join = quickPlayFor(serverId, versionId);
+    join = quickPlayFor(launchOptions ?? {}, versionId);
   } catch (err) {
     return toErrorResult(err);
   }
@@ -516,8 +534,25 @@ async function launchGame(versionId, { serverId = null } = {}) {
   }
 }
 
+/**
+ * Arkadaşlarla oynama: modlu profillere e4mc eklenir (Open to LAN dünyayı internete açar ve adresi
+ * Haku arkadaşlara ilan eder). En iyi çaba: ağ yoksa ya da bu sürüm için e4mc yoksa oyun yine açılır.
+ */
+async function ensureE4mc(profile, gameDir) {
+  if (!lanHost.MOD_LOADERS.has(profile.loader)) return;
+  try {
+    const items = await modrinth.installedItems(gameDir);
+    if (items.some((item) => item.projectId === lanHost.E4MC_PROJECT_ID)) return;
+    progress('friends');
+    const res = await modrinth.installProject({ mcVersion: profile.mcVersion, loader: profile.loader, gameDir }, lanHost.E4MC_PROJECT_ID, {});
+    if (res.installed.length) log('info', `[Haku]: Added e4mc so friends can join your LAN worlds (${res.installed.map((i) => i.title).join(', ')}).`);
+  } catch (err) {
+    log('info', `[Haku]: e4mc not added (${err?.code ?? err?.message ?? err}); friends won't be able to join over the internet.`);
+  }
+}
+
 /** Profili (vanilla / Fabric / Quilt / Forge / NeoForge) kendi oyun klasöründe başlatır. */
-async function launchProfile(profileId, { serverId = null } = {}) {
+async function launchProfile(profileId, launchOptions = {}) {
   if (state.phase !== 'idle') return { error: 'busy' };
   const profile = getProfile(profileId);
   if (isProfileBusy(profileId)) return { error: 'profileBusy' };
@@ -527,7 +562,7 @@ async function launchProfile(profileId, { serverId = null } = {}) {
   if (authBlocked) return authBlocked;
   let join;
   try {
-    join = quickPlayFor(serverId, profile.mcVersion);
+    join = quickPlayFor(launchOptions ?? {}, profile.mcVersion);
   } catch (err) {
     return toErrorResult(err);
   }
@@ -580,8 +615,10 @@ async function launchProfile(profileId, { serverId = null } = {}) {
       if (cachedJson && cachedJson.id !== installerVersionId(installer)) await fsp.rm(cached, { force: true });
     }
 
+    await ensureE4mc(current, options.overrides.gameDirectory);
     updateProfile(profileId, { lastPlayed: Date.now() });
-    return await runClient(options, settings, mc, profileId, join);
+    const hostCtx = { profileId, profileName: current.name, mcVersion: mc, loader: current.loader };
+    return await runClient(options, settings, mc, profileId, join, hostCtx);
   } catch (err) {
     setIdle();
     return toErrorResult(err);
