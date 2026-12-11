@@ -212,5 +212,8 @@ contextBridge.exposeInMainWorld('haku', {
     markRead: (friendId) => ipcRenderer.invoke('social:markRead', friendId),
     /** Arkadaşların açık dünyaları → { worlds: [{ hostId, username, avatarUrl, address, mcVersion, loader, profileName }], hosting } */
     listFriendWorlds: () => ipcRenderer.invoke('social:listFriendWorlds'),
+    /** Canlı durum gizliliği → { settings: { enabled, showGame, showServer }, available } */
+    getPresenceSettings: () => ipcRenderer.invoke('social:getPresenceSettings'),
+    setPresenceSettings: (partial) => ipcRenderer.invoke('social:setPresenceSettings', partial),
   },
 });

@@ -35,6 +35,7 @@ const jvmPresets = require('./jvm-presets');
 const { getProfile, profileDir, updateProfile, isProfileBusy } = require('./profiles');
 const { installLoader, isLoaderInstalled, installerPath, installerVersionId } = require('./loaders');
 const lanHost = require('./lan-host');
+const activity = require('./activity');
 const modrinth = require('./modrinth');
 
 // ---------------------------------------------------------------------------
@@ -201,6 +202,7 @@ function wireClient(client) {
   client.on('data', (data) => {
     log('game', data);
     lanHost.feed(data);
+    activity.feed(data);
   });
   client.on('progress', ({ type, task, total }) => {
     const stage = PROGRESS_STAGES[type];
@@ -347,6 +349,7 @@ function restoreWindow() {
 function attachGameProcess(proc, client, settings, versionId, profileId, gameDir, scope, hostCtx) {
   gameProcess = proc;
   lanHost.start(hostCtx);
+  activity.start(hostCtx);
   runningScope = scope;
   lastCrash = null;
   // Oynama süresi: profil varsa profile, yoksa sürüme yazılır
@@ -374,6 +377,7 @@ function attachGameProcess(proc, client, settings, versionId, profileId, gameDir
     gameProcess = null;
     runningScope = null;
     lanHost.stop();
+    activity.stop();
     const { ms } = session.stop();
     const crashed = code !== 0;
     log(crashed ? 'error' : 'info', `[Haku]: Minecraft exited (exit code ${code}).`);

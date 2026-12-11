@@ -6,7 +6,10 @@ import {
   CircleAlert,
   CircleCheck,
   Clock,
+  Eye,
   CloudOff,
+  Gamepad2,
+  Globe,
   Inbox,
   Loader2,
   LogIn,
@@ -19,7 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { hasTranslation, useLanguage } from '../i18n/LanguageContext.jsx';
-import { INPUT_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON } from '../components/ui.jsx';
+import { INPUT_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON, ToggleRow } from '../components/ui.jsx';
 import Avatar from '../components/Avatar.jsx';
 import ChatPanel from '../components/ChatPanel.jsx';
 import AvatarCropDialog from '../components/AvatarCropDialog.jsx';
@@ -490,6 +493,8 @@ function SignedIn({ social, profiles, onOpenProfile }) {
       </div>
 
       {avatarFeedback && <Feedback result={avatarFeedback} />}
+
+      <PresencePrivacy />
       {cropping && <AvatarCropDialog image={cropping} busy={cropBusy} error={cropError} onSave={saveCrop} onCancel={cancelCrop} />}
 
       {/* Arkadaş ekle */}
@@ -550,14 +555,14 @@ function SignedIn({ social, profiles, onOpenProfile }) {
         {friends.length === 0 ? (
           <p className="px-5 py-6 text-center text-sm text-zinc-500">{t('friends.list.empty')}</p>
         ) : (
-          friends.map((f) => {
+          [...friends].sort((a, b) => PRESENCE_RANK[a.presence?.state ?? 'offline'] - PRESENCE_RANK[b.presence?.state ?? 'offline']).map((f) => {
             const convo = social.conversations[f.userId];
             const unread = convo?.unread ?? 0;
             const meta = convo
               ? `${convo.lastFromMe ? t('friends.chat.you') : ''}${convo.lastBody.replace(/\s+/g, ' ')}`
               : t('friends.list.since', { date: formatDate(f.updatedAt) });
             return (
-            <PersonRow key={f.id} name={f.username} avatarUrl={f.avatarUrl} meta={meta} metaStrong={unread > 0}>
+            <PersonRow key={f.id} name={f.username} avatarUrl={f.avatarUrl} meta={meta} metaStrong={unread > 0} presence={f.presence ?? { state: 'offline' }}>
               <button
                 type="button"
                 onClick={() => setChatWith(f.userId)}
@@ -620,16 +625,122 @@ function ListSection({ icon: Icon, title, count, accent = false, children }) {
   );
 }
 
-function PersonRow({ name, avatarUrl, meta, metaStrong = false, children }) {
+const PRESENCE_RANK = { playing: 0, online: 1, offline: 2 };
+const LOADER_NAMES = { vanilla: 'Vanilla', fabric: 'Fabric', quilt: 'Quilt', forge: 'Forge', neoforge: 'NeoForge' };
+
+/** Arkadaşın canlı durumu: renkli nokta + kısa metin (oynuyorsa sürüm / profil / sunucu) */
+function presenceText(t, p) {
+  if (!p || p.state === 'offline') return t('friends.presence.offline');
+  if (p.state === 'online') return t('friends.presence.online');
+  const parts = [];
+  if (p.profileName) parts.push(p.profileName);
+  if (p.mcVersion) parts.push(p.loader && p.loader !== 'vanilla' ? `${p.mcVersion} ${LOADER_NAMES[p.loader] ?? p.loader}` : p.mcVersion);
+  let text = parts.length ? t('friends.presence.playingWhat', { what: parts.join(' · ') }) : t('friends.presence.playing');
+  if (p.server) text += ` · ${t('friends.presence.onServer', { server: p.server })}`;
+  else if (p.hosting) text += ` · ${t('friends.presence.hosting')}`;
+  return text;
+}
+
+const PRESENCE_DOT = { playing: 'bg-emerald-400', online: 'bg-cyan-400', offline: 'bg-zinc-600' };
+
+function PersonRow({ name, avatarUrl, meta, metaStrong = false, presence, children }) {
+  const { t } = useLanguage();
+  const state = presence?.state ?? 'offline';
   return (
     <li className="flex items-center gap-3 px-5 py-3">
-      <Avatar name={name} url={avatarUrl} />
+      <span className="relative shrink-0">
+        <Avatar name={name} url={avatarUrl} />
+        {presence && (
+          <span
+            className={`absolute -right-0.5 -bottom-0.5 size-3 rounded-full ring-2 ring-zinc-900 ${PRESENCE_DOT[state]}`}
+            aria-hidden="true"
+          />
+        )}
+      </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-zinc-100">{name ? `@${name}` : '—'}</p>
+        <p className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-sm font-semibold text-zinc-100">{name ? `@${name}` : '—'}</span>
+          {presence && (
+            <span
+              className={`flex min-w-0 items-center gap-1 truncate text-[11px] font-semibold ${
+                state === 'playing' ? 'text-emerald-300' : state === 'online' ? 'text-cyan-300' : 'text-zinc-600'
+              }`}
+              title={presenceText(t, presence)}
+            >
+              {state === 'playing' && <Gamepad2 className="size-3 shrink-0" />}
+              <span className="truncate">{presenceText(t, presence)}</span>
+            </span>
+          )}
+        </p>
         {meta && <p className={`truncate text-[11px] ${metaStrong ? 'font-semibold text-cyan-200' : 'text-zinc-500'}`}>{meta}</p>}
       </div>
       <div className="flex shrink-0 items-center gap-2">{children}</div>
     </li>
+  );
+}
+
+/** Canlı durum gizliliği: çevrimiçi görün / ne oynadığını göster / sunucuyu göster */
+function PresencePrivacy() {
+  const { t } = useLanguage();
+  const [prefs, setPrefs] = useState(null);
+  const [available, setAvailable] = useState(true);
+  const [open, setOpen] = useState(false);
+  const api = () => window.haku?.social;
+
+  useEffect(() => {
+    api()?.getPresenceSettings?.().then((res) => {
+      if (res?.settings) setPrefs(res.settings);
+      if (res && res.available === false) setAvailable(false);
+    });
+  }, []);
+
+  const change = async (partial) => {
+    setPrefs((p) => ({ ...p, ...partial }));
+    const res = await api()?.setPresenceSettings(partial);
+    if (res?.settings) setPrefs(res.settings);
+  };
+  if (!prefs) return null;
+
+  const summary = !prefs.enabled
+    ? t('friends.presence.privacy.summaryHidden')
+    : prefs.showServer
+      ? t('friends.presence.privacy.summaryAll')
+      : prefs.showGame
+        ? t('friends.presence.privacy.summaryGame')
+        : t('friends.presence.privacy.summaryOnline');
+
+  return (
+    <div className="glass rounded-2xl">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-3 px-5 py-3 text-left"
+      >
+        <Eye className="size-4 shrink-0 text-cyan-300" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-xs font-semibold tracking-widest text-zinc-400 uppercase">{t('friends.presence.privacy.title')}</span>
+          <span className="block truncate text-[11px] text-zinc-500">{summary}</span>
+        </span>
+        <span className="text-[11px] font-semibold text-sky-300">{open ? t('friends.presence.privacy.close') : t('friends.presence.privacy.edit')}</span>
+      </button>
+      {open && (
+        <div className="space-y-4 border-t border-white/5 px-5 py-4">
+          {!available && <p className="text-[11px] text-amber-200/80">{t('friends.presence.privacy.notSetUp')}</p>}
+          <ToggleRow label={t('friends.presence.privacy.enabled')} hint={t('friends.presence.privacy.enabledHint')} checked={prefs.enabled} onChange={(v) => change({ enabled: v })} />
+          {prefs.enabled && (
+            <ToggleRow label={t('friends.presence.privacy.showGame')} hint={t('friends.presence.privacy.showGameHint')} checked={prefs.showGame} onChange={(v) => change({ showGame: v })} />
+          )}
+          {prefs.enabled && prefs.showGame && (
+            <ToggleRow label={t('friends.presence.privacy.showServer')} hint={t('friends.presence.privacy.showServerHint')} checked={prefs.showServer} onChange={(v) => change({ showServer: v })} />
+          )}
+          <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-zinc-500">
+            <Globe className="mt-px size-3 shrink-0" />
+            {t('friends.presence.privacy.note')}
+          </p>
+        </div>
+      )}
+    </div>
   );
 }
 

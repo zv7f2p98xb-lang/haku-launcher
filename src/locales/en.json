@@ -793,6 +793,31 @@
       "accept": "Accept",
       "decline": "Decline"
     },
+    "presence": {
+      "offline": "Offline",
+      "online": "Online",
+      "playing": "Playing Minecraft",
+      "playingWhat": "Playing {{what}}",
+      "onServer": "on {{server}}",
+      "hosting": "hosting a world",
+      "privacy": {
+        "title": "Your status",
+        "edit": "Edit",
+        "close": "Done",
+        "summaryHidden": "Friends see you as offline.",
+        "summaryOnline": "Friends see when you're online.",
+        "summaryGame": "Friends see when you're online and what you're playing.",
+        "summaryAll": "Friends see what you're playing and which server you're on.",
+        "enabled": "Show me as online",
+        "enabledHint": "Friends see a green dot while Haku is open. Turn off to appear offline.",
+        "showGame": "Show what I'm playing",
+        "showGameHint": "Minecraft version, mod loader and profile name.",
+        "showServer": "Show the server I'm on",
+        "showServerHint": "The server address you joined. Off by default.",
+        "note": "Only your accepted friends can see this. It's removed when you close Haku or sign out.",
+        "notSetUp": "Status isn't set up on the server yet, so friends can't see it."
+      }
+    },
     "list": {
       "title": "Friends",
       "empty": "No friends yet. Add someone by their Haku username.",

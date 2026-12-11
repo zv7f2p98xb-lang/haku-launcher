@@ -7,6 +7,8 @@ const { getConfig } = require('./config');
 const sessionStore = require('./session-store');
 const { sanitizeSharePack } = require('../game/share-pack');
 const lanHost = require('../game/lan-host');
+const activity = require('../game/activity');
+const store = require('../settings-store');
 
 // ---------------------------------------------------------------------------
 // Haku hesabı (e-posta + şifre + benzersiz kullanıcı adı) ve arkadaşlık sistemi.
@@ -207,6 +209,7 @@ async function signUp(input) {
 
   await sessionStore.saveSession(data.session);
   resetRestore();
+  publishPresence();
   return { ok: true, user: publicUser(data.user, await profileOf(data.user.id), name) };
 }
 
@@ -220,11 +223,13 @@ async function signIn(input) {
   if (error) throw mapError(error);
   await sessionStore.saveSession(data.session);
   resetRestore();
+  publishPresence();
   return { ok: true, user: publicUser(data.user, await profileOf(data.user.id)) };
 }
 
 async function signOut() {
   await withdrawWorld();
+  await clearPresence();
   const c = getClient();
   if (c) {
     try {
@@ -258,6 +263,9 @@ async function listFriends() {
     for (const u of await fetchUsers((q) => q.in('id', otherIds))) profiles.set(u.id, u);
   }
 
+  const acceptedIds = rows.filter((r) => r.status === 'accepted').map((r) => (r.requester_id === me ? r.addressee_id : r.requester_id));
+  const presence = await friendPresence(c, acceptedIds);
+
   const friends = [];
   const incoming = [];
   const outgoing = [];
@@ -271,7 +279,7 @@ async function listFriends() {
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     };
-    if (r.status === 'accepted') friends.push(item);
+    if (r.status === 'accepted') friends.push({ ...item, presence: presence.get(otherId) ?? { state: 'offline' } });
     else if (r.status === 'pending' && r.addressee_id === me) incoming.push(item);
     else if (r.status === 'pending' && r.requester_id === me) outgoing.push(item);
   }
@@ -709,21 +717,155 @@ async function listFriendWorlds() {
   return { worlds, hosting: mine };
 }
 
+// ---------------------------------------------------------------------------
+// Canlı durum (presence): çevrimiçi / oynuyor; neyin görüneceğini kullanıcı seçer
+// ---------------------------------------------------------------------------
+
+const PRESENCE_KEY = 'presence';
+const PRESENCE_DEFAULTS = Object.freeze({ enabled: true, showGame: true, showServer: false });
+const PRESENCE_HEARTBEAT_MS = 60 * 1000;
+const PRESENCE_TTL_MS = 3 * 60 * 1000;
+const SERVER_RE = /^[a-z0-9.-]{1,255}(:[0-9]{1,5})?$/;
+let presencePublished = false; // sunucuda bizim satırımız var mı (kapanışta silinsin)
+let presenceAvailable = true; // supabase/presence.sql çalıştırılmamışsa sessizce kapalı
+let presenceTimer = null;
+let presenceQueue = Promise.resolve();
+const queuePresence = (fn) => {
+  presenceQueue = presenceQueue.then(fn, fn).catch(() => {});
+  return presenceQueue;
+};
+
+function getPresenceSettings() {
+  const raw = store.get(PRESENCE_KEY) ?? {};
+  const bool = (v, d) => (typeof v === 'boolean' ? v : d);
+  return {
+    enabled: bool(raw.enabled, PRESENCE_DEFAULTS.enabled),
+    showGame: bool(raw.showGame, PRESENCE_DEFAULTS.showGame),
+    showServer: bool(raw.showServer, PRESENCE_DEFAULTS.showServer),
+  };
+}
+
+async function setPresenceSettings(partial) {
+  const next = { ...getPresenceSettings() };
+  for (const key of ['enabled', 'showGame', 'showServer']) {
+    if (typeof partial?.[key] === 'boolean') next[key] = partial[key];
+  }
+  store.set(PRESENCE_KEY, next);
+  await publishPresence();
+  return { ok: true, settings: next };
+}
+
+const isPresenceMissing = (err) => {
+  const code = String(err?.code ?? '');
+  return code === '42P01' || code === 'PGRST205' || /presence/.test(String(err?.message ?? '')) && code.startsWith('PGRST');
+};
+
+/** Gizlilik ayarlarına göre gönderilecek satır (yalnızca izin verilen alanlar) */
+function presenceRow(userId, prefs) {
+  const game = activity.current();
+  const row = { user_id: userId, status: game ? 'playing' : 'online', mc_version: null, loader: null, profile_name: null, server: null, hosting: false };
+  if (game && prefs.showGame) {
+    row.mc_version = VERSION_RE.test(game.mcVersion ?? '') ? game.mcVersion : null;
+    row.loader = WORLD_LOADERS.has(game.loader) ? game.loader : null;
+    row.profile_name = cleanProfileName(game.profileName);
+    row.hosting = Boolean(lanHost.current());
+    if (prefs.showServer && game.server && SERVER_RE.test(game.server)) row.server = game.server;
+  }
+  return row;
+}
+
+/** Durumu sunucuya yazar (kapalıysa siler). Ağ hataları sessiz: bir sonraki nabız tekrar dener. */
+function publishPresence() {
+  return queuePresence(async () => {
+    const c = getClient();
+    if (!c || !presenceAvailable) return;
+    let session;
+    try {
+      session = await currentSession();
+    } catch {
+      return;
+    }
+    if (!session) return;
+    const prefs = getPresenceSettings();
+    if (!prefs.enabled) {
+      const { error } = await c.from('presence').delete().eq('user_id', session.user.id);
+      if (!error) presencePublished = false;
+      return;
+    }
+    const { error } = await c.from('presence').upsert(presenceRow(session.user.id, prefs), { onConflict: 'user_id' });
+    if (error && isPresenceMissing(error)) presenceAvailable = false;
+    else if (!error) presencePublished = true;
+  });
+}
+
+/** Çıkış / kapanış: satırı sil (arkadaşlar hemen çevrimdışı görür) */
+function clearPresence() {
+  return queuePresence(async () => {
+    const c = getClient();
+    if (!c || !presencePublished) return;
+    try {
+      const session = await currentSession();
+      if (session) await c.from('presence').delete().eq('user_id', session.user.id);
+    } catch {
+      // yok say: 3 dk sonra zaten çevrimdışı görünür
+    }
+    presencePublished = false;
+  });
+}
+
+/** Arkadaşların durumları: Map<userId, presence> (tablo yoksa boş) */
+async function friendPresence(c, ids) {
+  const out = new Map();
+  if (!ids.length || !presenceAvailable) return out;
+  const { data, error } = await c
+    .from('presence')
+    .select('user_id, status, mc_version, loader, profile_name, server, hosting, updated_at')
+    .in('user_id', ids);
+  if (error) {
+    if (isPresenceMissing(error)) presenceAvailable = false;
+    return out;
+  }
+  for (const row of data ?? []) {
+    if (Date.now() - Date.parse(row.updated_at) > PRESENCE_TTL_MS) continue;
+    const playing = row.status === 'playing';
+    out.set(row.user_id, {
+      state: playing ? 'playing' : 'online',
+      mcVersion: playing && VERSION_RE.test(row.mc_version ?? '') ? row.mc_version : null,
+      loader: playing && WORLD_LOADERS.has(row.loader) ? row.loader : null,
+      profileName: playing ? cleanProfileName(row.profile_name) : null,
+      server: playing && typeof row.server === 'string' && SERVER_RE.test(row.server.toLowerCase()) ? row.server.toLowerCase() : null,
+      hosting: playing && row.hosting === true,
+    });
+  }
+  return out;
+}
+
+function watchPresence() {
+  activity.events.on('change', () => publishPresence());
+  lanHost.events.on('hosted', () => publishPresence());
+  lanHost.events.on('closed', () => publishPresence());
+  presenceTimer = setInterval(() => publishPresence(), PRESENCE_HEARTBEAT_MS);
+  presenceTimer.unref?.();
+  publishPresence();
+}
+
 function watchHostedWorlds() {
   lanHost.events.on('hosted', (world) => announceWorld(world));
   lanHost.events.on('closed', () => withdrawWorld());
   // Uygulama kapanırken ilan geri çekilsin (en fazla 3 sn beklenir)
   let quitting = false;
   app.on('before-quit', (event) => {
-    if (quitting || !announced) return;
+    if (quitting || (!announced && !presencePublished)) return;
     event.preventDefault();
     quitting = true;
-    Promise.race([withdrawWorld(), new Promise((resolve) => setTimeout(resolve, 3000))]).finally(() => app.quit());
+    clearInterval(presenceTimer);
+    Promise.race([Promise.all([withdrawWorld(), clearPresence()]), new Promise((resolve) => setTimeout(resolve, 3000))]).finally(() => app.quit());
   });
 }
 
 function registerSocialIpc(trustedWindow) {
   watchHostedWorlds();
+  watchPresence();
   const guard = (handler) => async (event, ...args) => {
     if (!trustedWindow(event)) return { error: 'unauthorized' };
     try {
@@ -760,6 +902,8 @@ function registerSocialIpc(trustedWindow) {
   ipcMain.handle('social:sendMessage', guard(sendMessage));
   ipcMain.handle('social:markRead', guard(markRead));
   ipcMain.handle('social:listFriendWorlds', guard(listFriendWorlds));
+  ipcMain.handle('social:getPresenceSettings', guard(async () => ({ settings: getPresenceSettings(), available: presenceAvailable })));
+  ipcMain.handle('social:setPresenceSettings', guard(setPresenceSettings));
 }
 
 module.exports = {
@@ -778,6 +922,9 @@ module.exports = {
   discardAvatar,
   removeAvatar,
   listFriendWorlds,
+  getPresenceSettings,
+  setPresenceSettings,
+  publishPresence,
   listConversations,
   getMessages,
   sendMessage,
