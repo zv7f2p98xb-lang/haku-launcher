@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Check, CircleAlert, Loader2, Package, RotateCw, SendHorizontal, X } from 'lucide-react';
+import { Check, CircleAlert, Globe, Loader2, Package, RotateCw, SendHorizontal, Server, X } from 'lucide-react';
 import { hasTranslation, useLanguage } from '../i18n/LanguageContext.jsx';
 import Avatar from './Avatar.jsx';
 import { playError } from '../audio/sfx.js';
+import { profileForWorld } from './QuickJoin.jsx';
 
 const MESSAGE_MAX = 1000;
 // Sohbet açıkken yeni mesajlar bu aralıkla yoklanır (realtime kapalı)
@@ -28,10 +29,37 @@ const rememberInstalled = (messageId, profileId) => {
 };
 
 /**
- * Bir arkadaşla sohbet paneli (Friends ekranının sağında açılır).
- * friend: { userId, username, avatarUrl }; social: useSocial() dönüşü.
+ * Sohbet paneli (Friends ekranının sağında açılır): bire bir sohbet ya da Squad sohbeti.
+ * channel: {
+ *   key, title, subtitle, avatar (öğe), aria, emptyText, placeholder,
+ *   load(opts), send(body, attachment), markRead(), refresh(),
+ *   senders: Map<userId, { username, avatarUrl }> | null (grup: mesajın üstünde gönderen adı),
+ *   packFrom(message): kurulan paketin "kimden" bilgisi, canShareWorlds, headerActions, drawer
+ * }
  */
-export default function ChatPanel({ friend, social, profiles, onOpenProfile, onClose }) {
+export function DirectChat({ friend, social, ...rest }) {
+  const { t } = useLanguage();
+  const { getMessages, sendMessage, markRead, refreshConversations } = social;
+  const channel = {
+    key: `dm:${friend.userId}`,
+    title: `@${friend.username}`,
+    subtitle: t('friends.chat.subtitle'),
+    avatar: <Avatar name={friend.username} url={friend.avatarUrl} />,
+    aria: t('friends.chat.aria', { username: friend.username }),
+    emptyText: t('friends.chat.empty', { username: friend.username }),
+    placeholder: t('friends.chat.placeholder', { username: friend.username }),
+    load: (opts) => getMessages(friend.userId, opts),
+    send: (body, attachment) => sendMessage(friend.userId, body, attachment),
+    markRead: () => markRead(friend.userId),
+    refresh: refreshConversations,
+    senders: null,
+    packFrom: () => friend.username,
+    canShareWorlds: false,
+  };
+  return <ChatPanel channel={channel} {...rest} />;
+}
+
+export default function ChatPanel({ channel, profiles, onOpenProfile, onClose, onJoinWorld, gameBusy = false }) {
   const { t } = useLanguage();
   const [messages, setMessages] = useState([]);
   const [hasMore, setHasMore] = useState(false);
@@ -50,8 +78,15 @@ export default function ChatPanel({ friend, social, profiles, onOpenProfile, onC
   const inputRef = useRef(null);
   const stickToBottom = useRef(true);
   const preserveScroll = useRef(null);
-  const friendId = friend.userId;
-  const { getMessages, sendMessage, markRead, refreshConversations } = social;
+  const [pickingWorld, setPickingWorld] = useState(false);
+  // Kanal nesnesi her çizimde yenilenir; etkiler yalnızca anahtar değişince yeniden kurulsun
+  const ch = useRef(channel);
+  ch.current = channel;
+  const chatKey = channel.key;
+  const getMessages = useCallback((opts) => ch.current.load(opts), []);
+  const sendMessage = useCallback((body, attachment) => ch.current.send(body, attachment), []);
+  const markRead = useCallback(() => ch.current.markRead(), []);
+  const refreshConversations = useCallback(() => ch.current.refresh?.(), []);
 
   const errorText = useCallback(
     (res) => {
@@ -81,7 +116,7 @@ export default function ChatPanel({ friend, social, profiles, onOpenProfile, onC
     setLoading(true);
     setLoadError(null);
     stickToBottom.current = true;
-    getMessages(friendId).then((res) => {
+    getMessages().then((res) => {
       if (!alive) return;
       setLoading(false);
       if (!res || res.error) {
@@ -90,13 +125,13 @@ export default function ChatPanel({ friend, social, profiles, onOpenProfile, onC
       }
       setMessages(res.messages);
       setHasMore(res.hasMore);
-      if (res.messages.some((m) => !m.fromMe && !m.readAt)) markRead(friendId);
+      if (res.messages.some((m) => !m.fromMe && !m.readAt)) markRead().then(() => refreshConversations());
     });
     inputRef.current?.focus();
     return () => {
       alive = false;
     };
-  }, [friendId, getMessages, markRead]);
+  }, [chatKey, getMessages, markRead, refreshConversations]);
 
   // Yeni mesajları yokla
   const lastAt = messages.length ? messages[messages.length - 1].createdAt : null;
@@ -108,11 +143,11 @@ export default function ChatPanel({ friend, social, profiles, onOpenProfile, onC
     const tick = async () => {
       if (busy || document.visibilityState !== 'visible') return;
       busy = true;
-      const res = await getMessages(friendId, lastAtRef.current ? { after: lastAtRef.current } : undefined);
+      const res = await getMessages(lastAtRef.current ? { after: lastAtRef.current } : undefined);
       busy = false;
       if (!res || res.error) return;
       merge(res.messages);
-      if (res.messages.some((m) => !m.fromMe)) markRead(friendId).then(() => refreshConversations());
+      if (res.messages.some((m) => !m.fromMe)) markRead().then(() => refreshConversations());
     };
     const timer = setInterval(tick, POLL_MS);
     window.addEventListener('focus', tick);
@@ -120,7 +155,7 @@ export default function ChatPanel({ friend, social, profiles, onOpenProfile, onC
       clearInterval(timer);
       window.removeEventListener('focus', tick);
     };
-  }, [friendId, loading, loadError, getMessages, markRead, merge, refreshConversations]);
+  }, [chatKey, loading, loadError, getMessages, markRead, merge, refreshConversations]);
 
   // Kaydırma: en alttaysak yeni mesajda alta in; eski mesajlar yüklenince konumu koru
   useLayoutEffect(() => {
@@ -142,7 +177,7 @@ export default function ChatPanel({ friend, social, profiles, onOpenProfile, onC
   const loadOlder = async () => {
     if (loadingOlder || !messages.length) return;
     setLoadingOlder(true);
-    const res = await getMessages(friendId, { before: messages[0].createdAt });
+    const res = await getMessages({ before: messages[0].createdAt });
     setLoadingOlder(false);
     if (!res || res.error) return;
     const el = listRef.current;
@@ -152,7 +187,7 @@ export default function ChatPanel({ friend, social, profiles, onOpenProfile, onC
   };
 
   const deliver = async (tempId, body, attachment) => {
-    const res = await sendMessage(friendId, body, attachment);
+    const res = await sendMessage(body, attachment);
     if (res?.ok) {
       setPending((p) => p.filter((x) => x.tempId !== tempId));
       merge([res.message]);
@@ -202,9 +237,21 @@ export default function ChatPanel({ friend, social, profiles, onOpenProfile, onC
     deliver(tempId, body, res.pack);
   };
 
+  /** Dünya / sunucu duyurusu gönderir */
+  const shareWorld = (world) => {
+    setPickingWorld(false);
+    const tempId = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const body = world.type === 'lan' ? t('squads.world.bodyLan') : t('squads.world.bodyServer', { name: world.name ?? world.address });
+    setPending((p) => [...p, { tempId, body, attachment: world }]);
+    stickToBottom.current = true;
+    deliver(tempId, body, world);
+  };
+
+  const senderOf = (m) => (m.fromMe ? null : (channel.senders?.get(m.senderId) ?? null));
+
   const installPack = async (message) => {
     setInstalls((s) => ({ ...s, [message.id]: { state: 'installing' } }));
-    const res = await profiles.installShared(message.attachment, friend.username);
+    const res = await profiles.installShared(message.attachment, ch.current.packFrom(message));
     if (res?.ok) {
       rememberInstalled(message.id, res.profile.id);
       setInstalls((s) => ({ ...s, [message.id]: { state: 'done', profileId: res.profile.id, missing: res.missing ?? [] } }));
@@ -224,15 +271,16 @@ export default function ChatPanel({ friend, social, profiles, onOpenProfile, onC
 
   return (
     <aside
-      aria-label={t('friends.chat.aria', { username: friend.username })}
+      aria-label={channel.aria}
       className="animate-fade-in glass absolute inset-y-4 right-4 z-30 flex w-[400px] max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-2xl shadow-2xl shadow-black/60"
     >
       <header className="flex items-center gap-3 border-b border-white/5 px-4 py-3">
-        <Avatar name={friend.username} url={friend.avatarUrl} />
+        {channel.avatar}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-zinc-100">@{friend.username}</p>
-          <p className="text-[11px] text-zinc-500">{t('friends.chat.subtitle')}</p>
+          <p className="truncate text-sm font-semibold text-zinc-100">{channel.title}</p>
+          <p className="truncate text-[11px] text-zinc-500">{channel.subtitle}</p>
         </div>
+        {channel.headerActions}
         <button
           type="button"
           onClick={onClose}
@@ -242,6 +290,7 @@ export default function ChatPanel({ friend, social, profiles, onOpenProfile, onC
           <X className="size-4" />
         </button>
       </header>
+      {channel.drawer}
 
       <div ref={listRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-4" aria-live="polite">
         {loading ? (
@@ -269,7 +318,7 @@ export default function ChatPanel({ friend, social, profiles, onOpenProfile, onC
               </div>
             )}
             {messages.length === 0 && pending.length === 0 && (
-              <p className="mt-10 text-center text-sm text-zinc-500">{t('friends.chat.empty', { username: friend.username })}</p>
+              <p className="mt-10 text-center text-sm text-zinc-500">{channel.emptyText}</p>
             )}
             <ol className="flex flex-col gap-1.5">
               {messages.map((m, i) => {
@@ -277,12 +326,32 @@ export default function ChatPanel({ friend, social, profiles, onOpenProfile, onC
                 const next = messages[i + 1];
                 const showDay = !prev || dayKey(prev.createdAt) !== dayKey(m.createdAt);
                 // Saat, aynı kişinin 5 dk içindeki ardışık mesaj grubunun yalnızca sonunda gösterilir
+                const sameSender = (a, b) => a.fromMe === b.fromMe && (a.senderId ?? null) === (b.senderId ?? null);
                 const endsGroup =
-                  !next || next.fromMe !== m.fromMe || Date.parse(next.createdAt) - Date.parse(m.createdAt) > GROUP_GAP_MS || dayKey(next.createdAt) !== dayKey(m.createdAt);
+                  !next || !sameSender(next, m) || Date.parse(next.createdAt) - Date.parse(m.createdAt) > GROUP_GAP_MS || dayKey(next.createdAt) !== dayKey(m.createdAt);
+                const startsGroup =
+                  !prev || !sameSender(prev, m) || Date.parse(m.createdAt) - Date.parse(prev.createdAt) > GROUP_GAP_MS || showDay;
+                const sender = channel.senders && !m.fromMe && startsGroup ? senderOf(m) : null;
                 return (
                   <li key={m.id} className="flex flex-col">
                     {showDay && <p className="my-2 text-center text-[10px] font-semibold tracking-widest text-zinc-600 uppercase">{formatDay(m.createdAt, t)}</p>}
-                    {m.attachment ? (
+                    {channel.senders && !m.fromMe && startsGroup && (
+                      <p className="mt-1 mb-0.5 flex items-center gap-1.5 px-1 text-[11px] font-semibold text-zinc-400">
+                        <Avatar name={sender?.username ?? '?'} url={sender?.avatarUrl} size="xs" />
+                        {sender?.username ? `@${sender.username}` : t('squads.formerMember')}
+                      </p>
+                    )}
+                    {m.attachment?.kind === 'world' ? (
+                      <WorldCard
+                        world={m.attachment}
+                        fromMe={m.fromMe}
+                        from={m.fromMe ? null : (senderOf(m)?.username ?? null)}
+                        time={endsGroup ? formatTime(m.createdAt) : null}
+                        profiles={profiles?.profiles ?? []}
+                        disabled={gameBusy}
+                        onJoin={onJoinWorld}
+                      />
+                    ) : m.attachment ? (
                       <PackCard
                         pack={m.attachment}
                         fromMe={m.fromMe}
@@ -303,7 +372,9 @@ export default function ChatPanel({ friend, social, profiles, onOpenProfile, onC
               })}
               {pending.map((p) => (
                 <li key={p.tempId} className="flex flex-col">
-                  {p.attachment ? (
+                  {p.attachment?.kind === 'world' ? (
+                    <WorldCard world={p.attachment} fromMe time={p.failed ? null : t('friends.chat.sending')} faded={!p.failed} profiles={[]} />
+                  ) : p.attachment ? (
                     <PackCard pack={p.attachment} fromMe time={p.failed ? null : t('friends.chat.sending')} faded={!p.failed} />
                   ) : (
                     <Bubble fromMe body={p.body} time={p.failed ? null : t('friends.chat.sending')} faded={!p.failed} />
@@ -324,6 +395,8 @@ export default function ChatPanel({ friend, social, profiles, onOpenProfile, onC
           </>
         )}
       </div>
+
+      {pickingWorld && <WorldPicker onPick={shareWorld} onClose={() => setPickingWorld(false)} />}
 
       {picking && (
         <PackPicker
@@ -350,6 +423,7 @@ export default function ChatPanel({ friend, social, profiles, onOpenProfile, onC
               type="button"
               onClick={() => {
                 setPicking((v) => !v);
+                setPickingWorld(false);
                 setSharing(null);
               }}
               disabled={Boolean(loadError)}
@@ -361,6 +435,24 @@ export default function ChatPanel({ friend, social, profiles, onOpenProfile, onC
               }`}
             >
               <Package className="size-4" />
+            </button>
+          )}
+          {channel.canShareWorlds && (
+            <button
+              type="button"
+              onClick={() => {
+                setPickingWorld((v) => !v);
+                setPicking(false);
+              }}
+              disabled={Boolean(loadError)}
+              aria-label={t('squads.world.attach')}
+              aria-expanded={pickingWorld}
+              title={t('squads.world.attach')}
+              className={`flex size-10 shrink-0 items-center justify-center rounded-xl border transition-colors disabled:opacity-50 ${
+                pickingWorld ? 'border-emerald-400/50 bg-emerald-400/10 text-emerald-200' : 'border-white/10 text-zinc-400 hover:bg-white/5 hover:text-zinc-100'
+              }`}
+            >
+              <Globe className="size-4" />
             </button>
           )}
           <textarea
@@ -376,8 +468,8 @@ export default function ChatPanel({ friend, social, profiles, onOpenProfile, onC
             rows={1}
             maxLength={MESSAGE_MAX + 200}
             disabled={Boolean(loadError)}
-            placeholder={t('friends.chat.placeholder', { username: friend.username })}
-            aria-label={t('friends.chat.placeholder', { username: friend.username })}
+            placeholder={channel.placeholder}
+            aria-label={channel.placeholder}
             className="max-h-32 min-h-10 flex-1 resize-none rounded-xl border border-white/10 bg-zinc-950/60 px-3 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-cyan-400/50 focus:outline-none disabled:opacity-50 [field-sizing:content]"
           />
           <button
@@ -466,6 +558,110 @@ function PackPicker({ profiles, sharing, onPick, onClose }) {
 }
 
 const LOADER_NAMES = { vanilla: 'Vanilla', fabric: 'Fabric', quilt: 'Quilt', forge: 'Forge', neoforge: 'NeoForge' };
+
+/** Duyurulacak dünya seçici: açık LAN dünyan ve kayıtlı sunucuların */
+function WorldPicker({ onPick, onClose }) {
+  const { t } = useLanguage();
+  const [state, setState] = useState(null); // { hosting, servers } | { error }
+  useEffect(() => {
+    let alive = true;
+    window.haku?.social?.shareableWorlds?.().then((res) => alive && setState(res && !res.error ? res : { error: true }));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const items = state && !state.error ? [...(state.hosting ? [state.hosting] : []), ...state.servers] : [];
+  return (
+    <div className="animate-fade-in border-t border-white/5 bg-zinc-950/40 px-3 pt-3">
+      <div className="mb-2 flex items-start justify-between gap-2">
+        <div>
+          <p className="text-xs font-semibold text-zinc-200">{t('squads.world.pickTitle')}</p>
+          <p className="text-[11px] text-zinc-500">{t('squads.world.pickHint')}</p>
+        </div>
+        <button type="button" onClick={onClose} aria-label={t('common.close')} className="rounded-lg p-1 text-zinc-500 hover:bg-white/5 hover:text-zinc-200">
+          <X className="size-3.5" />
+        </button>
+      </div>
+      {!state ? (
+        <p className="flex justify-center pb-3 text-zinc-500">
+          <Loader2 className="size-4 animate-spin" />
+        </p>
+      ) : items.length === 0 ? (
+        <p className="pb-3 text-[11px] text-zinc-500">{t('squads.world.nothing')}</p>
+      ) : (
+        <ul className="max-h-44 space-y-1 overflow-y-auto pb-3">
+          {items.map((w) => (
+            <li key={`${w.type}:${w.address}`}>
+              <button type="button" onClick={() => onPick(w)} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-white/5">
+                {w.type === 'lan' ? <Globe className="size-4 shrink-0 text-emerald-300" /> : <Server className="size-4 shrink-0 text-zinc-500" />}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm text-zinc-200">{w.type === 'lan' ? t('squads.world.yourWorld') : (w.name ?? w.address)}</span>
+                  <span className="block truncate text-[11px] text-zinc-500">{w.type === 'lan' ? (w.name ?? t('squads.world.lanHint')) : w.address}</span>
+                </span>
+                {w.mcVersion && (
+                  <span className="shrink-0 text-[11px] text-zinc-500">
+                    {w.mcVersion} · {LOADER_NAMES[w.loader] ?? w.loader}
+                  </span>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Mesajdaki dünya / sunucu duyurusu; alıcı uygun profille tek tıkla katılır */
+function WorldCard({ world, fromMe, from, time, faded = false, profiles, disabled = false, onJoin }) {
+  const { t } = useLanguage();
+  const lan = world.type === 'lan';
+  const loader = world.loader ? (LOADER_NAMES[world.loader] ?? world.loader) : null;
+  // Sürümü bilinen duyuru uyumlu profil ister; bilinmeyen sunucu seçili profil/sürümle açılır
+  const needsProfile = Boolean(world.mcVersion && world.loader);
+  const profile = needsProfile ? profileForWorld(profiles, { mcVersion: world.mcVersion, loader: world.loader, username: from ?? '' }, null) : null;
+  const canShowJoin = onJoin && (!lan || !fromMe);
+  const canJoin = canShowJoin && !disabled && (!needsProfile || profile);
+  const Icon = lan ? Globe : Server;
+  return (
+    <div className={`flex w-[85%] flex-col ${fromMe ? 'items-end self-end' : 'items-start self-start'} ${faded ? 'opacity-60' : ''}`}>
+      <div className={`w-full rounded-2xl border p-3 ${fromMe ? 'rounded-br-md border-emerald-400/30 bg-emerald-400/10' : 'rounded-bl-md border-white/10 bg-white/[0.05]'}`}>
+        <div className="flex items-start gap-2.5">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-emerald-400/15 text-emerald-300">
+            <Icon className="size-4.5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] font-semibold tracking-widest text-emerald-300/80 uppercase">{t(lan ? 'squads.world.labelLan' : 'squads.world.labelServer')}</p>
+            <p className="truncate text-sm font-semibold text-zinc-100">{lan ? (world.name ?? t('squads.world.lanHint')) : (world.name ?? world.address)}</p>
+            <p className="truncate text-[11px] text-zinc-400">
+              {[!lan && world.name ? world.address : null, world.mcVersion ? `${t('common.minecraftVersion', { version: world.mcVersion })} · ${loader}` : null]
+                .filter(Boolean)
+                .join(' · ') || t('squads.world.anyVersion')}
+            </p>
+          </div>
+        </div>
+        {canShowJoin && (
+          <div className="mt-3">
+            {needsProfile && !profile && (
+              <p className="mb-1.5 text-[11px] leading-snug text-amber-200/80">{t('squads.world.needsProfile', { version: world.mcVersion, loader })}</p>
+            )}
+            <button
+              type="button"
+              disabled={!canJoin}
+              onClick={() => onJoin(world, profile, from)}
+              title={profile ? t('quickJoin.friends.joinWith', { profile: profile.name }) : undefined}
+              className="rounded-lg bg-emerald-400 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-300 disabled:bg-white/5 disabled:text-zinc-600"
+            >
+              {t('squads.world.join')}
+            </button>
+            {profile && <span className="ml-2 text-[11px] text-emerald-300/80">{t('quickJoin.friends.joinWith', { profile: profile.name })}</span>}
+          </div>
+        )}
+      </div>
+      {time && <span className="mt-0.5 px-1 text-[10px] text-zinc-600 tabular-nums">{time}</span>}
+    </div>
+  );
+}
 
 /** Mesajdaki mod paketi kartı; alıcı tek tıkla yeni profil olarak kurar */
 function PackCard({ pack, fromMe, time, faded = false, install, onInstall, onOpen }) {

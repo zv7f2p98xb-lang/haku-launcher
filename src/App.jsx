@@ -319,6 +319,21 @@ export default function App() {
               <FriendsView
                 social={social}
                 profiles={profiles}
+                gameBusy={game.busy}
+                onJoinWorld={(world, profile, from) => {
+                  // Grup duyurusundaki dünyaya / sunucuya katıl: uyumlu profil varsa onunla, yoksa seçili profil/sürümle
+                  const options =
+                    world.type === 'lan'
+                      ? { friendWorld: { address: world.address, name: from ?? '' } }
+                      : { serverAddress: { address: world.address, name: world.name ?? world.address } };
+                  if (profile) {
+                    setProfileId(profile.id);
+                    playProfile(profile.id, options);
+                  } else if (activeProfile) playProfile(activeProfile.id, options);
+                  else if (version) play(version, options);
+                  else return;
+                  setTab('home');
+                }}
                 onOpenProfile={(id) => {
                   setViewedProfile(id);
                   setTab('profiles');

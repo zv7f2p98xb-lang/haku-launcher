@@ -9,6 +9,8 @@ const { sanitizeSharePack } = require('../game/share-pack');
 const lanHost = require('../game/lan-host');
 const activity = require('../game/activity');
 const store = require('../settings-store');
+const servers = require('../game/servers');
+const profiles = require('../game/profiles');
 
 // ---------------------------------------------------------------------------
 // Haku hesabı (e-posta + şifre + benzersiz kullanıcı adı) ve arkadaşlık sistemi.
@@ -718,6 +720,231 @@ async function listFriendWorlds() {
 }
 
 // ---------------------------------------------------------------------------
+// Squads: 3–10 kişilik sabit arkadaş grupları (supabase/squads.sql). Grup sohbeti, mod paketi ve
+// dünya/sunucu duyurusu. Yetki kuralları sunucuda; burada girdiler ayrıca doğrulanır.
+// ---------------------------------------------------------------------------
+
+const SQUAD_MIN = 3;
+const SQUAD_MAX = 10;
+const SQUAD_ERRORS = {
+  haku_squad_size: 'squadSize',
+  haku_squad_limit: 'squadLimit',
+  haku_squad_member_limit: 'squadMemberLimit',
+  haku_squad_not_friends: 'squadNotFriends',
+  haku_squad_not_owner: 'squadNotOwner',
+  haku_squad_not_member: 'squadNotMember',
+  haku_squad_name: 'squadName',
+  haku_squad_use_leave: 'invalidInput',
+};
+
+function mapSquadError(err) {
+  const code = String(err?.code ?? '');
+  const msg = String(err?.message ?? '');
+  for (const [marker, ui] of Object.entries(SQUAD_ERRORS)) if (msg.includes(marker)) return new SocialError(ui);
+  if (code === '42P01' || code === 'PGRST205' || code === 'PGRST202' || (/squad/i.test(msg) && /does not exist|could not find/i.test(msg))) {
+    return new SocialError('squadsNotSetUp');
+  }
+  if (code === '42501' || /row-level security/i.test(msg)) return new SocialError('squadNotMember');
+  if (code === '23514') return new SocialError('messageTooLong');
+  return mapError(err);
+}
+
+const squadId = (v) => (typeof v === 'string' && UUID_RE.test(v) ? v.toLowerCase() : fail('invalidInput'));
+const userIds = (v, max) => {
+  if (!Array.isArray(v) || v.length > max) fail('invalidInput');
+  return [...new Set(v.map(userId))];
+};
+const squadName = (v) => {
+  if (typeof v !== 'string') fail('squadName');
+  const name = v.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+  return name.length >= 1 && name.length <= 32 ? name : fail('squadName');
+};
+
+/** Dünya / sunucu duyurusu: { kind: 'world', type: 'lan'|'server', address, mcVersion, loader, name } */
+function sanitizeWorldShare(raw) {
+  if (!raw || typeof raw !== 'object' || raw.kind !== 'world') return null;
+  const mcVersion = typeof raw.mcVersion === 'string' && VERSION_RE.test(raw.mcVersion) ? raw.mcVersion : null;
+  const loader = WORLD_LOADERS.has(raw.loader) ? raw.loader : null;
+  const name = cleanProfileName(raw.name);
+  if (raw.type === 'lan') {
+    const address = typeof raw.address === 'string' ? raw.address.toLowerCase() : '';
+    if (!lanHost.isE4mcAddress(address) || !mcVersion || !loader) return null;
+    return { kind: 'world', type: 'lan', address, mcVersion, loader, name };
+  }
+  if (raw.type === 'server') {
+    const parsed = servers.parseAddress(raw.address);
+    if (!parsed) return null;
+    // İkisi birlikte bilinmiyorsa sürüm bilgisi gösterilmez
+    return { kind: 'world', type: 'server', address: servers.formatAddress(parsed), mcVersion: loader ? mcVersion : null, loader: mcVersion ? loader : null, name };
+  }
+  return null;
+}
+
+/** Grup mesajı eki: mod paketi ya da dünya duyurusu; geçersizse null */
+function sanitizeSquadAttachment(raw) {
+  if (raw?.kind === 'world') return sanitizeWorldShare(raw);
+  return sanitizeSharePack(raw);
+}
+
+/** Duyurulabilecekler: şu an açık LAN dünyan (e4mc) ve kayıtlı sunucuların */
+function shareableWorlds() {
+  const hosted = lanHost.current();
+  const profileInfo = (id) => {
+    try {
+      const p = id ? profiles.getProfile(id) : null;
+      return p ? { mcVersion: p.mcVersion, loader: p.loader, profileName: p.name } : {};
+    } catch {
+      return {};
+    }
+  };
+  const hosting = hosted?.address
+    ? sanitizeWorldShare({ kind: 'world', type: 'lan', address: hosted.address, mcVersion: hosted.mcVersion, loader: hosted.loader, name: hosted.profileName })
+    : null;
+  const saved = servers
+    .listServers()
+    .map((s) => {
+      const p = profileInfo(s.profileId);
+      return sanitizeWorldShare({ kind: 'world', type: 'server', address: s.address, mcVersion: p.mcVersion, loader: p.loader, name: s.name });
+    })
+    .filter(Boolean);
+  return { hosting, servers: saved };
+}
+
+const SQUAD_MESSAGE_COLUMNS = 'id, squad_id, sender_id, body, attachment, created_at';
+
+const toSquadMessage = (row, me) => ({
+  id: row.id,
+  senderId: row.sender_id,
+  fromMe: row.sender_id === me,
+  body: row.body,
+  createdAt: row.created_at,
+  // Başka üyeden gelen veri: her okumada yeniden doğrulanır
+  attachment: row.attachment ? sanitizeSquadAttachment(row.attachment) : null,
+});
+
+/** Gruplarım → { squads: [{ id, name, ownerId, isOwner, members: [{ userId, username, avatarUrl }], lastBody, lastAt, lastSenderId, unread }], unreadTotal } */
+async function listSquads() {
+  const session = await requireSession();
+  const me = session.user.id;
+  const { data, error } = await requireClient().rpc('my_squads');
+  if (error) throw mapSquadError(error);
+  const ids = [...new Set(data.flatMap((r) => (Array.isArray(r.member_ids) ? r.member_ids : [])).filter((id) => UUID_RE.test(id)))];
+  const users = new Map();
+  if (ids.length) for (const u of await fetchUsers((q) => q.in('id', ids))) users.set(u.id, u);
+  const squads = data
+    .filter((r) => UUID_RE.test(r.squad_id))
+    .map((r) => ({
+      id: r.squad_id,
+      name: r.name,
+      ownerId: r.owner_id,
+      isOwner: r.owner_id === me,
+      createdAt: r.created_at,
+      members: (r.member_ids ?? []).map((id) => ({
+        userId: id,
+        username: users.get(id)?.username ?? null,
+        avatarUrl: avatarUrl(users.get(id)?.avatar_path),
+      })),
+      lastBody: r.last_body ?? null,
+      lastAt: r.last_at ?? null,
+      lastSenderId: r.last_sender ?? null,
+      unread: Number(r.unread) || 0,
+    }))
+    .sort((a, b) => (b.lastAt ?? b.createdAt).localeCompare(a.lastAt ?? a.createdAt));
+  return { squads, unreadTotal: squads.reduce((n, s) => n + s.unread, 0) };
+}
+
+async function createSquad(rawName, rawMembers) {
+  await requireSession();
+  const name = squadName(rawName);
+  const members = userIds(rawMembers, SQUAD_MAX - 1);
+  if (members.length < SQUAD_MIN - 1) fail('squadSize');
+  const { data, error } = await requireClient().rpc('create_squad', { p_name: name, p_members: members });
+  if (error) throw mapSquadError(error);
+  return { ok: true, id: data };
+}
+
+async function addSquadMembers(rawSquad, rawMembers) {
+  await requireSession();
+  const members = userIds(rawMembers, SQUAD_MAX - 1);
+  if (!members.length) fail('invalidInput');
+  const { data, error } = await requireClient().rpc('add_squad_members', { p_squad: squadId(rawSquad), p_members: members });
+  if (error) throw mapSquadError(error);
+  return { ok: true, added: Number(data) || 0 };
+}
+
+async function removeSquadMember(rawSquad, rawUser) {
+  await requireSession();
+  const { error } = await requireClient().rpc('remove_squad_member', { p_squad: squadId(rawSquad), p_user: userId(rawUser) });
+  if (error) throw mapSquadError(error);
+  return { ok: true };
+}
+
+async function leaveSquad(rawSquad) {
+  await requireSession();
+  const { error } = await requireClient().rpc('leave_squad', { p_squad: squadId(rawSquad) });
+  if (error) throw mapSquadError(error);
+  return { ok: true };
+}
+
+async function renameSquad(rawSquad, rawName) {
+  await requireSession();
+  const { error } = await requireClient().rpc('rename_squad', { p_squad: squadId(rawSquad), p_name: squadName(rawName) });
+  if (error) throw mapSquadError(error);
+  return { ok: true };
+}
+
+async function deleteSquad(rawSquad) {
+  await requireSession();
+  const { error } = await requireClient().rpc('delete_squad', { p_squad: squadId(rawSquad) });
+  if (error) throw mapSquadError(error);
+  return { ok: true };
+}
+
+/** Grup mesajları (eskiden yeniye); opts: { after?, before? } (sohbetle aynı) */
+async function getSquadMessages(rawSquad, opts = {}) {
+  const session = await requireSession();
+  const me = session.user.id;
+  const id = squadId(rawSquad);
+  const after = isoTime(opts?.after);
+  const before = isoTime(opts?.before);
+  let q = requireClient().from('squad_messages').select(SQUAD_MESSAGE_COLUMNS).eq('squad_id', id);
+  if (after) q = q.gt('created_at', after);
+  if (before) q = q.lt('created_at', before);
+  q = after ? q.order('created_at', { ascending: true }).limit(200) : q.order('created_at', { ascending: false }).limit(MESSAGE_PAGE);
+  const { data, error } = await q;
+  if (error) throw mapSquadError(error);
+  const rows = after ? data : [...data].reverse();
+  return { messages: rows.map((r) => toSquadMessage(r, me)), hasMore: !after && data.length === MESSAGE_PAGE };
+}
+
+async function sendSquadMessage(rawSquad, rawBody, rawAttachment) {
+  const session = await requireSession();
+  const me = session.user.id;
+  const id = squadId(rawSquad);
+  if (typeof rawBody !== 'string') fail('invalidInput');
+  let attachment = null;
+  if (rawAttachment != null) {
+    attachment = sanitizeSquadAttachment(rawAttachment);
+    if (!attachment) fail('invalidShare');
+  }
+  const body = rawBody.replace(/\r\n?/g, '\n').trim();
+  if (!body) fail('emptyMessage');
+  if (body.length > MESSAGE_MAX) fail('messageTooLong');
+  const row = { squad_id: id, sender_id: me, body };
+  if (attachment) row.attachment = attachment;
+  const { data, error } = await requireClient().from('squad_messages').insert(row).select(SQUAD_MESSAGE_COLUMNS).single();
+  if (error) throw mapSquadError(error);
+  return { ok: true, message: toSquadMessage(data, me) };
+}
+
+async function markSquadRead(rawSquad) {
+  await requireSession();
+  const { error } = await requireClient().rpc('mark_squad_read', { p_squad: squadId(rawSquad) });
+  if (error) throw mapSquadError(error);
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
 // Canlı durum (presence): çevrimiçi / oynuyor; neyin görüneceğini kullanıcı seçer
 // ---------------------------------------------------------------------------
 
@@ -904,6 +1131,17 @@ function registerSocialIpc(trustedWindow) {
   ipcMain.handle('social:listFriendWorlds', guard(listFriendWorlds));
   ipcMain.handle('social:getPresenceSettings', guard(async () => ({ settings: getPresenceSettings(), available: presenceAvailable })));
   ipcMain.handle('social:setPresenceSettings', guard(setPresenceSettings));
+  ipcMain.handle('social:listSquads', guard(listSquads));
+  ipcMain.handle('social:createSquad', guard(createSquad));
+  ipcMain.handle('social:addSquadMembers', guard(addSquadMembers));
+  ipcMain.handle('social:removeSquadMember', guard(removeSquadMember));
+  ipcMain.handle('social:leaveSquad', guard(leaveSquad));
+  ipcMain.handle('social:renameSquad', guard(renameSquad));
+  ipcMain.handle('social:deleteSquad', guard(deleteSquad));
+  ipcMain.handle('social:getSquadMessages', guard(getSquadMessages));
+  ipcMain.handle('social:sendSquadMessage', guard(sendSquadMessage));
+  ipcMain.handle('social:markSquadRead', guard(markSquadRead));
+  ipcMain.handle('social:shareableWorlds', guard(async () => shareableWorlds()));
 }
 
 module.exports = {
@@ -929,4 +1167,16 @@ module.exports = {
   getMessages,
   sendMessage,
   markRead,
+  listSquads,
+  createSquad,
+  addSquadMembers,
+  removeSquadMember,
+  leaveSquad,
+  renameSquad,
+  deleteSquad,
+  getSquadMessages,
+  sendSquadMessage,
+  markSquadRead,
+  sanitizeSquadAttachment,
+  shareableWorlds,
 };

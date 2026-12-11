@@ -3,7 +3,7 @@ import { useState } from 'react';
 /** Profil fotoğrafı; yoksa ya da yüklenemezse ilk harften buz temalı avatar */
 export default function Avatar({ name, url, size = 'md' }) {
   const letter = (name ?? '?').charAt(0).toUpperCase();
-  const dims = size === 'lg' ? 'size-12 text-lg' : size === 'sm' ? 'size-7 text-xs' : 'size-9 text-sm';
+  const dims = size === 'lg' ? 'size-12 text-lg' : size === 'sm' ? 'size-7 text-xs' : size === 'xs' ? 'size-5 text-[10px]' : 'size-9 text-sm';
   const [failed, setFailed] = useState(null);
   if (url && failed !== url) {
     return (

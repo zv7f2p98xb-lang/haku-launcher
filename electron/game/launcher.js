@@ -481,9 +481,19 @@ function supportsQuickPlay(mcVersion) {
 
 /**
  * launch seçeneklerinden MCLC quickPlay alanını üretir: kayıtlı sunucu (serverId) ya da
- * arkadaşın e4mc ile açtığı dünya (friendWorld: { address, name }).
+ * arkadaşın e4mc ile açtığı dünya (friendWorld: { address, name }) ya da gruptaki sunucu duyurusu (serverAddress: { address, name }).
  */
-function quickPlayFor({ serverId = null, friendWorld = null } = {}, mcVersion) {
+function quickPlayFor({ serverId = null, friendWorld = null, serverAddress = null } = {}, mcVersion) {
+  // Grup duyurusundaki sunucu: kayıtlı listede olmayabilir, adres burada yeniden doğrulanır
+  if (serverAddress != null) {
+    const parsed = parseAddress(serverAddress.address);
+    if (!parsed) throw new GameError('invalidServerAddress');
+    const address = formatAddress(parsed);
+    const rawName = typeof serverAddress.name === 'string' ? serverAddress.name.replace(/[ --​-‏‪-‮⁦-⁩]/g, '').trim().slice(0, 48) : '';
+    const server = { id: null, name: rawName || address, address };
+    if (supportsQuickPlay(mcVersion)) return { server, quickPlay: { type: 'multiplayer', identifier: address } };
+    return { server, quickPlay: { type: 'legacy', identifier: `${parsed.host}:${parsed.port ?? 25565}` } };
+  }
   if (friendWorld != null) {
     const address = typeof friendWorld.address === 'string' ? friendWorld.address.toLowerCase() : '';
     if (!lanHost.isE4mcAddress(address)) throw new GameError('invalidServerAddress');

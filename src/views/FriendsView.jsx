@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AtSign,
   Camera,
@@ -24,7 +25,8 @@ import {
 import { hasTranslation, useLanguage } from '../i18n/LanguageContext.jsx';
 import { INPUT_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON, ToggleRow } from '../components/ui.jsx';
 import Avatar from '../components/Avatar.jsx';
-import ChatPanel from '../components/ChatPanel.jsx';
+import { DirectChat } from '../components/ChatPanel.jsx';
+import { SquadChat, SquadsSection } from '../components/Squads.jsx';
 import AvatarCropDialog from '../components/AvatarCropDialog.jsx';
 import { playError, playSuccess } from '../audio/sfx.js';
 
@@ -47,8 +49,10 @@ function useErrorText() {
  * Arkadaşlar: Haku hesabı (Minecraft hesabından ayrı) ile giriş, arkadaş ekleme ve istekler.
  * social: useSocial() dönüşü.
  */
-export default function FriendsView({ social, profiles, onOpenProfile }) {
+export default function FriendsView({ social, profiles, onOpenProfile, onJoinWorld, gameBusy }) {
   const { t } = useLanguage();
+  // Sohbet paneli kaydırılan listenin dışına çizilir: sayfa kaysa da panel yerinde kalır
+  const [overlay, setOverlay] = useState(null);
 
   let body;
   if (!social.loaded) {
@@ -71,16 +75,19 @@ export default function FriendsView({ social, profiles, onOpenProfile }) {
   } else if (!social.user) {
     body = <AuthCard social={social} />;
   } else {
-    body = <SignedIn social={social} profiles={profiles} onOpenProfile={onOpenProfile} />;
+    body = <SignedIn social={social} profiles={profiles} onOpenProfile={onOpenProfile} onJoinWorld={onJoinWorld} gameBusy={gameBusy} overlay={overlay} />;
   }
 
   return (
-    <section className="animate-fade-in flex h-full flex-col overflow-y-auto bg-gradient-to-b from-slate-900/60 to-zinc-950 px-10 pt-10 pb-10">
-      <header>
-        <h2 className="text-2xl font-bold text-zinc-100">{t('friends.title')}</h2>
-        <p className="mt-1 text-sm text-zinc-500">{t('friends.subtitle')}</p>
-      </header>
-      {body}
+    <section className="animate-fade-in relative h-full bg-gradient-to-b from-slate-900/60 to-zinc-950">
+      <div className="flex h-full flex-col overflow-y-auto px-10 pt-10 pb-10">
+        <header>
+          <h2 className="text-2xl font-bold text-zinc-100">{t('friends.title')}</h2>
+          <p className="mt-1 text-sm text-zinc-500">{t('friends.subtitle')}</p>
+        </header>
+        {body}
+      </div>
+      <div ref={setOverlay} />
     </section>
   );
 }
@@ -315,7 +322,7 @@ function AvailabilityHint({ availability }) {
 // Oturum açık
 // ---------------------------------------------------------------------------
 
-function SignedIn({ social, profiles, onOpenProfile }) {
+function SignedIn({ social, profiles, onOpenProfile, onJoinWorld, gameBusy, overlay }) {
   const { t } = useLanguage();
   const errorText = useErrorText();
   const { user, friends, incoming, outgoing } = social;
@@ -330,13 +337,19 @@ function SignedIn({ social, profiles, onOpenProfile }) {
   const [cropping, setCropping] = useState(null);
   const [cropBusy, setCropBusy] = useState(false);
   const [cropError, setCropError] = useState(null);
-  const [chatWith, setChatWith] = useState(null); // arkadaşın kullanıcı id'si
+  // Açık sohbet: { type: 'dm', id: arkadaşın kullanıcı id'si } | { type: 'squad', id: grup id'si }
+  const [chat, setChat] = useState(null);
+  const chatWith = chat?.type === 'dm' ? chat.id : null;
   const chatFriend = chatWith ? friends.find((f) => f.userId === chatWith) : null;
-  // Arkadaşlıktan çıkarılan kişiyle sohbet kapanır
+  const chatSquad = chat?.type === 'squad' ? social.squads.find((s) => s.id === chat.id) : null;
+  const setChatWith = useCallback((id) => setChat(id ? { type: 'dm', id } : null), []);
+  // Arkadaşlıktan çıkarılan kişiyle / ayrılınan grupla sohbet kapanır (yeni kurulan grup listeye gelene kadar beklenir)
   useEffect(() => {
-    if (chatWith && !chatFriend) setChatWith(null);
-  }, [chatWith, chatFriend]);
-  const closeChat = useCallback(() => setChatWith(null), []);
+    if (chat?.type === 'dm' && !chatFriend) setChat(null);
+    if (chat?.type === 'squad' && social.squadsLoaded && !chatSquad && Date.now() - (chat.at ?? 0) > 5000) setChat(null);
+  }, [chat, chatFriend, chatSquad, social.squadsLoaded]);
+  const closeChat = useCallback(() => setChat(null), []);
+  const openSquad = useCallback((id) => setChat({ type: 'squad', id, at: Date.now() }), []);
 
   /** Fotoğraf seçilince kırpma penceresi açılır; yükleme oradan yapılır */
   const pickAvatar = async () => {
@@ -550,6 +563,8 @@ function SignedIn({ social, profiles, onOpenProfile }) {
         </ListSection>
       )}
 
+      <SquadsSection social={social} openId={chatSquad?.id ?? null} onOpen={openSquad} />
+
       {/* Arkadaşlar */}
       <ListSection icon={Users} title={t('friends.list.title')} count={friends.length}>
         {friends.length === 0 ? (
@@ -601,7 +616,25 @@ function SignedIn({ social, profiles, onOpenProfile }) {
           ))}
         </ListSection>
       )}
-      {chatFriend && <ChatPanel key={chatFriend.userId} friend={chatFriend} social={social} profiles={profiles} onOpenProfile={onOpenProfile} onClose={closeChat} />}
+      {overlay &&
+        createPortal(
+          <>
+            {chatFriend && <DirectChat key={chatFriend.userId} friend={chatFriend} social={social} profiles={profiles} onOpenProfile={onOpenProfile} onClose={closeChat} />}
+            {chatSquad && (
+              <SquadChat
+                key={chatSquad.id}
+                squad={chatSquad}
+                social={social}
+                profiles={profiles}
+                onOpenProfile={onOpenProfile}
+                onClose={closeChat}
+                onJoinWorld={onJoinWorld}
+                gameBusy={gameBusy}
+              />
+            )}
+          </>,
+          overlay,
+        )}
     </div>
   );
 }

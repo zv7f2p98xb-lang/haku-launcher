@@ -7,6 +7,7 @@ const POLL_MS = 60 * 1000;
 // Konuşma özetleri (okunmamış mesaj sayıları) daha sık yoklanır
 const CONVO_POLL_MS = 15 * 1000;
 const EMPTY_CONVOS = { byFriend: {}, unreadTotal: 0, error: null };
+const EMPTY_SQUADS = { list: [], unreadTotal: 0, error: null, loaded: false };
 
 /**
  * Haku hesabı ve arkadaşlar (ana süreçteki electron/social).
@@ -22,6 +23,19 @@ export function useSocial() {
   const signedIn = Boolean(user);
   const inFlight = useRef(null);
   const [convos, setConvos] = useState(EMPTY_CONVOS);
+  const [squads, setSquads] = useState(EMPTY_SQUADS);
+
+  /** Squads: son mesaj ve okunmamışlarla */
+  const refreshSquads = useCallback(async () => {
+    const res = await api()?.listSquads?.();
+    if (!res) return null;
+    if (res.error) {
+      setSquads((s) => ({ ...s, error: res.error, loaded: true }));
+      return res;
+    }
+    setSquads({ list: res.squads, unreadTotal: res.unreadTotal, error: null, loaded: true });
+    return res;
+  }, []);
 
   /** Konuşma özetlerini çeker: arkadaş kullanıcı id'si → { lastBody, lastAt, lastFromMe, unread } */
   const refreshConversations = useCallback(async () => {
@@ -86,21 +100,48 @@ export function useSocial() {
   useEffect(() => {
     if (!signedIn) {
       setConvos(EMPTY_CONVOS);
+      setSquads(EMPTY_SQUADS);
       return undefined;
     }
-    refreshConversations();
+    const all = () => {
+      refreshConversations();
+      refreshSquads();
+    };
+    all();
     const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') refreshConversations();
+      if (document.visibilityState === 'visible') all();
     }, CONVO_POLL_MS);
-    const onFocus = () => refreshConversations();
+    const onFocus = all;
     window.addEventListener('focus', onFocus);
     return () => {
       clearInterval(timer);
       window.removeEventListener('focus', onFocus);
     };
-  }, [signedIn, user?.id, refreshConversations]);
+  }, [signedIn, user?.id, refreshConversations, refreshSquads]);
 
   const getMessages = useCallback((friendId, opts) => api()?.getMessages(friendId, opts), []);
+
+  // --- Squads ---
+  const getSquadMessages = useCallback((id, opts) => api()?.getSquadMessages(id, opts), []);
+  const sendSquadMessage = useCallback((id, body, attachment) => api()?.sendSquadMessage(id, body, attachment), []);
+  const markSquadRead = useCallback(async (id) => {
+    setSquads((s) => {
+      const cur = s.list.find((x) => x.id === id);
+      if (!cur?.unread) return s;
+      return { ...s, list: s.list.map((x) => (x.id === id ? { ...x, unread: 0 } : x)), unreadTotal: Math.max(0, s.unreadTotal - cur.unread) };
+    });
+    return api()?.markSquadRead(id);
+  }, []);
+  /** Grubu değiştiren işlemler: başarılıysa listeyi yenile */
+  const squadAction = useCallback(
+    (name) =>
+      async (...args) => {
+        const res = await api()?.[name](...args);
+        if (res?.ok) await refreshSquads();
+        return res;
+      },
+    [refreshSquads],
+  );
   const sendMessage = useCallback((friendId, body, attachment) => api()?.sendMessage(friendId, body, attachment), []);
   const markRead = useCallback(
     async (friendId) => {
@@ -209,7 +250,20 @@ export function useSocial() {
     discardAvatar,
     removeAvatar,
     conversations: convos.byFriend,
-    unreadMessages: convos.unreadTotal,
+    unreadMessages: convos.unreadTotal + squads.unreadTotal,
+    squads: squads.list,
+    squadsLoaded: squads.loaded,
+    squadsError: squads.error,
+    refreshSquads,
+    getSquadMessages,
+    sendSquadMessage,
+    markSquadRead,
+    createSquad: squadAction('createSquad'),
+    addSquadMembers: squadAction('addSquadMembers'),
+    removeSquadMember: squadAction('removeSquadMember'),
+    leaveSquad: squadAction('leaveSquad'),
+    renameSquad: squadAction('renameSquad'),
+    deleteSquad: squadAction('deleteSquad'),
     messagesError: convos.error,
     refreshConversations,
     getMessages,

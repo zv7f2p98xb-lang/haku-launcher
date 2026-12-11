@@ -271,10 +271,22 @@
         "preview": "For Java {{java}} and {{ram}} GB RAM ({{gc}}):",
         "previewAuto": "For Java {{java}} and {{ram}} GB RAM ({{gc}}). Adjusted to the Java each version uses when you play:",
         "customGc": "Your JVM arguments already choose a garbage collector, so the profile won't be applied.",
-        "none": { "name": "Off", "hint": "Java defaults plus your own arguments." },
-        "lowLatency": { "name": "Low latency", "hint": "ZGC: the smoothest frame times. Best with 8 GB+ and Java 21." },
-        "largeModpack": { "name": "Large modpack", "hint": "Tuned G1GC for big modpacks and lots of RAM." },
-        "light": { "name": "Light", "hint": "For low RAM and older PCs." },
+        "none": {
+          "name": "Off",
+          "hint": "Java defaults plus your own arguments."
+        },
+        "lowLatency": {
+          "name": "Low latency",
+          "hint": "ZGC: the smoothest frame times. Best with 8 GB+ and Java 21."
+        },
+        "largeModpack": {
+          "name": "Large modpack",
+          "hint": "Tuned G1GC for big modpacks and lots of RAM."
+        },
+        "light": {
+          "name": "Light",
+          "hint": "For low RAM and older PCs."
+        },
         "notes": {
           "zgcNeedsJava17": "ZGC needs Java 17 or newer; tuned G1GC is used instead.",
           "zgcNeedsRam": "ZGC needs at least 4 GB RAM; tuned G1GC is used instead.",
@@ -808,7 +820,7 @@
   },
   "friends": {
     "title": "Friends",
-    "subtitle": "Meet up with your friends.",
+    "subtitle": "Meet up with your friends and squads.",
     "badgeAria": "{{count}} new (friend requests and messages)",
     "notConfigured": {
       "title": "Friends aren't available",
@@ -924,7 +936,15 @@
       "invalidShare": "This modpack can't be used.",
       "nothingToShare": "This profile has nothing from Modrinth to share. Add mods from the Store first.",
       "shareTooLarge": "This profile has too many items to share (max 300).",
-      "shareNothingInstalled": "None of the items in this pack could be installed."
+      "shareNothingInstalled": "None of the items in this pack could be installed.",
+      "squadsNotSetUp": "Squads aren't set up on the server yet. Run supabase/squads.sql in the Supabase SQL Editor.",
+      "squadSize": "A squad has 3 to 10 people, including you.",
+      "squadLimit": "You've reached the squad limit (10 squads you made, 30 in total).",
+      "squadMemberLimit": "One of your friends is already in 30 squads.",
+      "squadNotFriends": "You can only add people who are your friends.",
+      "squadNotOwner": "Only the squad owner can do that.",
+      "squadNotMember": "You're not in this squad anymore.",
+      "squadName": "Give the squad a name (up to 32 characters)."
     },
     "avatar": {
       "add": "Add photo",
@@ -971,6 +991,57 @@
         "open": "Open profile",
         "body": "Modpack: {{name}}"
       }
+    }
+  },
+  "squads": {
+    "title": "Squads",
+    "new": "New squad",
+    "empty": "Make a squad of 3–10 friends to chat as a group and share modpacks and worlds with everyone at once.",
+    "needFriends": "Add at least 2 friends to make a squad.",
+    "noMoreFriends": "All your friends are already here.",
+    "membersOne": "1 member",
+    "membersCount": "{{count}} members",
+    "formerMember": "Former member",
+    "chatAria": "Squad chat: {{name}}",
+    "chatEmpty": "No messages yet. Say hi to the squad, or share a modpack or world.",
+    "placeholder": "Message {{name}}",
+    "create": {
+      "title": "New squad",
+      "name": "Squad name",
+      "namePlaceholder": "e.g. Frost SMP crew",
+      "pick": "Pick friends",
+      "count": "{{count}} / {{max}} people",
+      "hint": "A squad has {{min}} to {{max}} people, including you. Only your friends can be added.",
+      "submit": "Create squad"
+    },
+    "members": {
+      "toggle": "Members",
+      "owner": "Owner",
+      "remove": "Remove @{{username}}",
+      "add": "Add friends",
+      "addHint": "Room for {{count}} more.",
+      "addButton": "Add",
+      "rename": "Rename",
+      "saveName": "Save name",
+      "leave": "Leave squad",
+      "delete": "Delete squad",
+      "confirm": "Click again to confirm",
+      "ownerHint": "If you leave, the longest-standing member becomes the owner."
+    },
+    "world": {
+      "attach": "Share a world or server",
+      "pickTitle": "Share a world",
+      "pickHint": "Everyone in the squad can join with one click.",
+      "nothing": "Open a world to LAN in Minecraft or save a server on the home screen to share it here.",
+      "yourWorld": "Your open world",
+      "lanHint": "Open to LAN world",
+      "labelLan": "Friend world",
+      "labelServer": "Server",
+      "anyVersion": "Any version",
+      "bodyLan": "My world is open, come join!",
+      "bodyServer": "Join me on {{name}}!",
+      "join": "Join",
+      "needsProfile": "You need a {{loader}} {{version}} profile to join. Ask for the modpack."
     }
   }
 }

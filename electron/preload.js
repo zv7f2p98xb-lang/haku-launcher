@@ -227,5 +227,20 @@ contextBridge.exposeInMainWorld('haku', {
     /** Canlı durum gizliliği → { settings: { enabled, showGame, showServer }, available } */
     getPresenceSettings: () => ipcRenderer.invoke('social:getPresenceSettings'),
     setPresenceSettings: (partial) => ipcRenderer.invoke('social:setPresenceSettings', partial),
+    /** Squads → { squads: [{ id, name, ownerId, isOwner, members, lastBody, lastAt, lastSenderId, unread }], unreadTotal } */
+    listSquads: () => ipcRenderer.invoke('social:listSquads'),
+    createSquad: (name, memberIds) => ipcRenderer.invoke('social:createSquad', name, memberIds),
+    addSquadMembers: (squadId, memberIds) => ipcRenderer.invoke('social:addSquadMembers', squadId, memberIds),
+    removeSquadMember: (squadId, userId) => ipcRenderer.invoke('social:removeSquadMember', squadId, userId),
+    leaveSquad: (squadId) => ipcRenderer.invoke('social:leaveSquad', squadId),
+    renameSquad: (squadId, name) => ipcRenderer.invoke('social:renameSquad', squadId, name),
+    deleteSquad: (squadId) => ipcRenderer.invoke('social:deleteSquad', squadId),
+    /** opts: { after?, before? } → { messages: [{ id, senderId, fromMe, body, createdAt, attachment }], hasMore } */
+    getSquadMessages: (squadId, opts) => ipcRenderer.invoke('social:getSquadMessages', squadId, opts),
+    /** attachment: mod paketi ya da dünya duyurusu ({ kind: 'world', ... }) */
+    sendSquadMessage: (squadId, body, attachment) => ipcRenderer.invoke('social:sendSquadMessage', squadId, body, attachment ?? null),
+    markSquadRead: (squadId) => ipcRenderer.invoke('social:markSquadRead', squadId),
+    /** Duyurulabilecek dünyalar → { hosting: world | null, servers: [world] } */
+    shareableWorlds: () => ipcRenderer.invoke('social:shareableWorlds'),
   },
 });
