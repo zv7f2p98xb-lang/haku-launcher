@@ -37,6 +37,7 @@ const DEFAULTS = Object.freeze({
   autoJava: true, // uygun Java yoksa Adoptium'dan taşınabilir Java indir (runtimes/)
   jvmArgs: '',
   jvmPreset: 'none', // none | lowLatency | largeModpack | light (electron/game/jvm-presets.js)
+  priorityBoost: false, // Windows: oyun süreci High öncelikte çalışır (electron/game/priority.js)
   resolution: Object.freeze({ width: 854, height: 480, fullscreen: false }),
   isolateVersions: false,
   showSnapshots: false,
@@ -72,6 +73,7 @@ function sanitize(raw, base = DEFAULTS) {
       : base.javaPath,
     autoJava: bool(src.autoJava, base.autoJava),
     jvmPreset: JVM_PRESETS.includes(src.jvmPreset) ? src.jvmPreset : base.jvmPreset,
+    priorityBoost: bool(src.priorityBoost, base.priorityBoost),
     jvmArgs: typeof src.jvmArgs === 'string' ? src.jvmArgs.slice(0, 2000) : base.jvmArgs,
     resolution: {
       width: clampInt(res.width, 320, 7680, base.resolution.width),

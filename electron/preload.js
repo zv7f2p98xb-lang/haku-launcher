@@ -59,6 +59,8 @@ contextBridge.exposeInMainWorld('haku', {
     listRuntimes: () => ipcRenderer.invoke('game:listRuntimes'),
     /** JVM profilleri önizlemesi → { javaMajor, javaAuto, ramMb, customGc, recommended, presets: [{ id, args, gc, notes }] } */
     jvmPresets: () => ipcRenderer.invoke('game:jvmPresets'),
+    /** İşlem önceliği artırıcı bu sistemde çalışır mı (yalnızca Windows) */
+    prioritySupported: () => ipcRenderer.invoke('game:prioritySupported'),
     removeJava: (major) => ipcRenderer.invoke('game:removeJava', major),
     onJavaProgress: subscribe('game:javaProgress'),
     openGameFolder: () => ipcRenderer.invoke('game:openGameFolder'),

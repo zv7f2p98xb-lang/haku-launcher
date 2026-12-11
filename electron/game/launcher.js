@@ -37,6 +37,7 @@ const { installLoader, isLoaderInstalled, installerPath, installerVersionId } = 
 const lanHost = require('./lan-host');
 const activity = require('./activity');
 const wardrobe = require('./wardrobe');
+const priority = require('./priority');
 const modrinth = require('./modrinth');
 
 // ---------------------------------------------------------------------------
@@ -357,6 +358,7 @@ function attachGameProcess(proc, client, settings, versionId, profileId, gameDir
   const session = startSession({ profileId, versionId }, (playtime) => send('playtime:update', playtime));
   setPhase('running');
   log('info', `[Haku]: Minecraft ${versionId} started (PID ${proc.pid ?? '?'}).`);
+  if (settings.priorityBoost) priority.setGamePriority(proc.pid, true, log);
 
   // Pencereyi oyun gerçekten ayağa kalkınca gizle/küçült: ilk çıktı geldiğinde ya da en geç 15 sn sonra.
   // (Java hemen çökerse launcher görünür kalır ve hata konsolda okunabilir.)
@@ -747,7 +749,17 @@ function registerGameIpc(trustedWindow, windowGetter) {
   };
 
   ipcMain.handle('game:getSettings', guard(() => ({ ...getSettingsForUi(), gameDir: gameRoot() })));
-  ipcMain.handle('game:updateSettings', guard((partial) => ({ settings: updateGameSettings(partial) })));
+  ipcMain.handle(
+    'game:updateSettings',
+    guard((partial) => {
+      const before = getGameSettings().priorityBoost;
+      const settings = updateGameSettings(partial);
+      // Oyun açıkken anahtar değişirse hemen uygula (kapatınca Normal'e döner)
+      if (gameProcess?.pid && before !== settings.priorityBoost) priority.setGamePriority(gameProcess.pid, settings.priorityBoost, log);
+      return { settings };
+    }),
+  );
+  ipcMain.handle('game:prioritySupported', guard(() => ({ supported: priority.supported })));
 
   ipcMain.handle(
     'game:fetchVersions',

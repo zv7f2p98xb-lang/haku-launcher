@@ -715,6 +715,24 @@ function ManagedJava({ available, onChanged }) {
 const JVM_PRESET_ICONS = { none: SlidersHorizontal, lowLatency: Gauge, largeModpack: Package, light: Feather };
 
 /** Tek tıkla JVM performans profili; bayraklar başlatmada Java sürümüne ve RAM'e göre üretilir */
+/** Oyun İşlem Önceliği Artırıcı: yalnızca Windows'ta gösterilir */
+function PriorityBoostToggle({ settings, update }) {
+  const { t } = useLanguage();
+  const [supported, setSupported] = useState(false);
+  useEffect(() => {
+    window.haku?.game.prioritySupported?.().then((res) => setSupported(Boolean(res?.supported)));
+  }, []);
+  if (!supported) return null;
+  return (
+    <ToggleRow
+      label={t('settings.game.priorityBoost')}
+      hint={t('settings.game.priorityBoostHint')}
+      checked={settings.priorityBoost === true}
+      onChange={(v) => update({ priorityBoost: v })}
+    />
+  );
+}
+
 function JvmPresetPicker({ settings, update }) {
   const { t } = useLanguage();
   const [info, setInfo] = useState(null);
@@ -863,6 +881,8 @@ function GameCard({ gameSettings }) {
         </div>
 
         <JvmPresetPicker settings={settings} update={update} />
+
+        <PriorityBoostToggle settings={settings} update={update} />
 
         <label htmlFor="jvm-args" className="block">
           <span className="mb-1.5 block text-xs font-medium text-zinc-400">{t('settings.game.jvmArgs')}</span>

@@ -263,6 +263,8 @@
       "fullscreen": "Start in full screen",
       "jvmArgs": "JVM arguments",
       "jvmArgsHint": "Optional, added after the performance profile. Separate arguments with spaces. Memory is set by the RAM slider.",
+      "priorityBoost": "Boost game priority",
+      "priorityBoostHint": "Runs Minecraft at High priority in Windows so it gets CPU time first. Goes back to normal when the game closes.",
       "jvmPreset": {
         "title": "Performance profile",
         "recommended": "Recommended",
