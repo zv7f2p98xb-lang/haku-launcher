@@ -10,6 +10,7 @@ const { isAllowedLoginNavigation } = require('./game/accounts');
 const { registerUpdaterIpc } = require('./updater');
 const { registerSocialIpc } = require('./social');
 const { registerCommunityIpc } = require('./social/community');
+const { registerVoiceIpc } = require('./social/voice');
 
 const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL;
 const isDev = !app.isPackaged && Boolean(DEV_SERVER_URL);
@@ -37,6 +38,21 @@ function createMainWindow() {
       sandbox: true,
       webSecurity: true,
     },
+  });
+
+  // İzinler: yalnızca ana pencere, yalnızca mikrofon (sesli sohbet) ve panoya yazma. Kamera, konum vb. reddedilir.
+  const ownContents = mainWindow.webContents;
+  const ALLOWED_PERMISSIONS = new Set(['clipboard-sanitized-write', 'fullscreen']);
+  const audioOnly = (types) => Array.isArray(types) && types.length > 0 && types.every((t) => t === 'audio');
+  ownContents.session.setPermissionRequestHandler((wc, permission, callback, details) => {
+    if (wc !== ownContents) return callback(false);
+    if (permission === 'media') return callback(audioOnly(details?.mediaTypes));
+    callback(ALLOWED_PERMISSIONS.has(permission));
+  });
+  ownContents.session.setPermissionCheckHandler((wc, permission, origin, details) => {
+    if (wc && wc !== ownContents) return false;
+    if (permission === 'media') return details?.mediaType !== 'video';
+    return ALLOWED_PERMISSIONS.has(permission);
   });
 
   // Beyaz flaş olmasın diye hazır olunca göster
@@ -126,6 +142,8 @@ function registerIpcHandlers() {
   registerSocialIpc(trustedWindow);
   // Community: herkese açık gönderi akışı
   registerCommunityIpc(trustedWindow);
+  // Sesli sohbet: oda katılımı ve WebRTC bağlantı kurulum mesajları
+  registerVoiceIpc(trustedWindow, () => mainWindow);
 }
 
 function hardenSecurity() {

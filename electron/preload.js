@@ -226,6 +226,20 @@ contextBridge.exposeInMainWorld('haku', {
     adminResolve: (id) => ipcRenderer.invoke('community:adminResolve', id),
     adminBan: (userId, reason, ban) => ipcRenderer.invoke('community:adminBan', userId, reason, ban),
   },
+  voice: {
+    /** target: { type: 'squad', squadId } | { type: 'dm', friendId } → { ok, room, me, target } | { error } */
+    join: (target) => ipcRenderer.invoke('voice:join', target),
+    leave: () => ipcRenderer.invoke('voice:leave'),
+    /** WebRTC bağlantı kurulum mesajı (offer / answer / ice / bye) */
+    signal: (to, signal) => ipcRenderer.invoke('voice:signal', to, signal),
+    setMuted: (muted) => ipcRenderer.invoke('voice:setMuted', muted),
+    /** Görebildiğin odalardaki aktif kişiler → { rooms: [{ room, target, users }] } */
+    rooms: () => ipcRenderer.invoke('voice:rooms'),
+    state: () => ipcRenderer.invoke('voice:state'),
+    onState: subscribe('voice:state'),
+    onPeers: subscribe('voice:peers'),
+    onSignal: subscribe('voice:signal'),
+  },
   social: {
     getSession: () => ipcRenderer.invoke('social:getSession'),
     checkUsername: (username) => ipcRenderer.invoke('social:checkUsername', username),

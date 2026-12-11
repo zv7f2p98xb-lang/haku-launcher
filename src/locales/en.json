@@ -1216,5 +1216,62 @@
     },
     "prevImage": "Previous image",
     "nextImage": "Next image"
+  },
+  "voice": {
+    "join": "Join Voice",
+    "call": "Voice Call",
+    "leave": "Leave Voice",
+    "inVoiceCount": "{{count}} in voice",
+    "peopleCount": "{{count}} people",
+    "barAria": "Voice chat: {{name}}",
+    "you": "You",
+    "alone": "Nobody else is here yet.",
+    "status": {
+      "connecting": "Connecting…",
+      "reconnecting": "Reconnecting…",
+      "connected": "Voice connected"
+    },
+    "peer": {
+      "connecting": "Connecting…",
+      "reconnecting": "Reconnecting…",
+      "failed": "Can't connect",
+      "connected": "Connected"
+    },
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "deafen": "Deafen",
+    "undeafen": "Undeafen",
+    "userVolume": "Volume for {{name}}",
+    "incoming": "{{name}} is calling you",
+    "incomingShort": "Voice call",
+    "accept": "Join call",
+    "dismiss": "Dismiss",
+    "settings": {
+      "title": "Voice Settings",
+      "input": "Microphone",
+      "output": "Output",
+      "inputN": "Microphone {{n}}",
+      "outputN": "Speaker {{n}}",
+      "noiseSuppression": "Noise suppression",
+      "muted": "You're muted.",
+      "hearing": "We can hear you.",
+      "speakToTest": "Say something to test your mic."
+    },
+    "errors": {
+      "micDenied": "Haku can't use your microphone. Allow microphone access in Windows Settings > Privacy > Microphone.",
+      "noMic": "No microphone found. Plug one in and try again.",
+      "micError": "Your microphone couldn't be started.",
+      "notSignedIn": "Sign in to use voice chat.",
+      "notAllowed": "You can't join this voice chat.",
+      "notSetUp": "Voice chat isn't set up on the server yet.",
+      "network": "Couldn't connect to voice chat. Check your connection.",
+      "timeout": "Voice chat took too long to connect. Try again.",
+      "invalidInput": "Invalid request.",
+      "notInRoom": "You're not in a voice chat.",
+      "unauthorized": "Unauthorized request.",
+      "desktopOnly": "Voice chat is only available in the desktop app.",
+      "unknown": "Something went wrong with voice chat."
+    },
+    "peopleOne": "Just you"
   }
 }

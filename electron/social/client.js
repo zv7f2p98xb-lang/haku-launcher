@@ -6,13 +6,9 @@ const sessionStore = require('./session-store');
 // session-store.js'de (safeStorage) tutulur; token yenilemeyi de burada elle yaparız.
 // ---------------------------------------------------------------------------
 
-// Electron 33'ün Node'unda (20.x) yerleşik WebSocket yok; supabase-js istemciyi kurarken
-// realtime için WebSocket arar ve bulamazsa çöker. Faz 2'de realtime kullanılmadığı için kapalı.
-class RealtimeDisabled {
-  constructor() {
-    throw new Error('Realtime is not enabled in Haku');
-  }
-}
+// Electron 33'ün Node'unda (20.x) yerleşik WebSocket yok; realtime (yalnızca sesli sohbet kanalları) için `ws`.
+// Bağlantı yalnızca bir kanala abone olunca açılır.
+const WebSocketTransport = require('ws');
 
 // Bitmesine 60 sn kala access token yenilenir
 const REFRESH_MARGIN_S = 60;
@@ -27,7 +23,7 @@ function getClient() {
     const { createClient } = require('@supabase/supabase-js');
     client = createClient(url, anonKey, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-      realtime: { transport: RealtimeDisabled },
+      realtime: { transport: WebSocketTransport },
     });
     // Giriş ve token yenilemede yeni anahtarları şifreli dosyaya yaz
     client.auth.onAuthStateChange((event, session) => {

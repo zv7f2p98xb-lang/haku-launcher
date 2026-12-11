@@ -28,6 +28,7 @@ import Avatar from '../components/Avatar.jsx';
 import { DirectChat } from '../components/ChatPanel.jsx';
 import { SquadChat, SquadsSection } from '../components/Squads.jsx';
 import AvatarCropDialog from '../components/AvatarCropDialog.jsx';
+import { VoiceBadge, VoiceJoinButton } from '../components/Voice.jsx';
 import { playError, playSuccess } from '../audio/sfx.js';
 
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,20}$/;
@@ -578,6 +579,7 @@ function SignedIn({ social, profiles, onOpenProfile, onJoinWorld, gameBusy, over
               : t('friends.list.since', { date: formatDate(f.updatedAt) });
             return (
             <PersonRow key={f.id} name={f.username} avatarUrl={f.avatarUrl} meta={meta} metaStrong={unread > 0} presence={f.presence ?? { state: 'offline' }}>
+              <VoiceBadge target={{ type: 'dm', friendId: f.userId }} me={social.user?.id} />
               <button
                 type="button"
                 onClick={() => setChatWith(f.userId)}
@@ -619,7 +621,17 @@ function SignedIn({ social, profiles, onOpenProfile, onJoinWorld, gameBusy, over
       {overlay &&
         createPortal(
           <>
-            {chatFriend && <DirectChat key={chatFriend.userId} friend={chatFriend} social={social} profiles={profiles} onOpenProfile={onOpenProfile} onClose={closeChat} />}
+            {chatFriend && (
+              <DirectChat
+                key={chatFriend.userId}
+                friend={chatFriend}
+                social={social}
+                profiles={profiles}
+                onOpenProfile={onOpenProfile}
+                onClose={closeChat}
+                headerActions={<VoiceJoinButton target={{ type: 'dm', friendId: chatFriend.userId }} me={social.user?.id} />}
+              />
+            )}
             {chatSquad && (
               <SquadChat
                 key={chatSquad.id}

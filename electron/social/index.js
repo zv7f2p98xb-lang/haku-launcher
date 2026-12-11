@@ -230,6 +230,8 @@ async function signIn(input) {
 }
 
 async function signOut() {
+  // Sesli odadan çık (oturum kapanmadan önce satır silinebilsin)
+  await require('./voice').leaveVoice().catch(() => {});
   await withdrawWorld();
   await clearPresence();
   const c = getClient();

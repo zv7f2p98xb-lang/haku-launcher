@@ -20,7 +20,8 @@
     "archiver": "^7.0.1",
     "electron-updater": "^6.8.11",
     "minecraft-launcher-core": "^3.18.2",
-    "msmc": "^5.0.5"
+    "msmc": "^5.0.5",
+    "ws": "^8.23.2"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",

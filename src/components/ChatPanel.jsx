@@ -37,7 +37,7 @@ const rememberInstalled = (messageId, profileId) => {
  *   packFrom(message): kurulan paketin "kimden" bilgisi, canShareWorlds, headerActions, drawer
  * }
  */
-export function DirectChat({ friend, social, ...rest }) {
+export function DirectChat({ friend, social, headerActions = null, ...rest }) {
   const { t } = useLanguage();
   const { getMessages, sendMessage, markRead, refreshConversations } = social;
   const channel = {
@@ -55,6 +55,7 @@ export function DirectChat({ friend, social, ...rest }) {
     senders: null,
     packFrom: () => friend.username,
     canShareWorlds: false,
+    headerActions,
   };
   return <ChatPanel channel={channel} {...rest} />;
 }

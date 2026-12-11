@@ -13,6 +13,8 @@ import ProfilesView from './views/ProfilesView.jsx';
 import LibraryView from './views/LibraryView.jsx';
 import FriendsView from './views/FriendsView.jsx';
 import CommunityView from './views/CommunityView.jsx';
+import { VoiceProvider } from './voice/VoiceContext.jsx';
+import { IncomingCalls, VoiceBar } from './components/Voice.jsx';
 import { useSocial } from './hooks/useSocial.js';
 import CreateProfileDialog from './components/CreateProfileDialog.jsx';
 import ImportModpackDialog from './components/ImportModpackDialog.jsx';
@@ -215,6 +217,7 @@ export default function App() {
     activity.minimized || activity.hidden || activity.gameRunning || game.running || settings.lowPowerMode;
 
   return (
+    <VoiceProvider signedIn={Boolean(social.user)}>
     <div className="flex h-full flex-col" onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       <TitleBar />
       <div className="flex min-h-0 flex-1">
@@ -379,6 +382,9 @@ export default function App() {
           {dragging && <DropOverlay />}
         </main>
       </div>
+      <VoiceBar social={social} />
+      <IncomingCalls social={social} onOpenFriends={() => setTab('friends')} />
     </div>
+    </VoiceProvider>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, CircleAlert, Crown, Loader2, LogOut, MessageCircle, Pencil, Plus, Trash2, UserMinus, UserPlus, Users, X } from 'lucide-react';
 import { hasTranslation, useLanguage } from '../i18n/LanguageContext.jsx';
+import { VoiceBadge, VoiceJoinButton } from './Voice.jsx';
 import { INPUT_CLASS, Modal, PRIMARY_BUTTON, SECONDARY_BUTTON } from './ui.jsx';
 import Avatar from './Avatar.jsx';
 import ChatPanel from './ChatPanel.jsx';
@@ -89,6 +90,7 @@ export function SquadsSection({ social, openId, onOpen }) {
                 <p className="flex items-center gap-2">
                   <span className="truncate text-sm font-semibold text-zinc-100">{s.name}</span>
                   <span className="shrink-0 text-[11px] text-zinc-500">{t('squads.membersCount', { count: s.members.length })}</span>
+                  <VoiceBadge target={{ type: 'squad', squadId: s.id }} me={user?.id} />
                 </p>
                 <p className={`truncate text-[11px] ${s.unread ? 'font-semibold text-cyan-200' : 'text-zinc-500'}`}>{lastLine(s)}</p>
               </div>
@@ -292,6 +294,8 @@ export function SquadChat({ squad, social, profiles, onOpenProfile, onClose, onJ
     packFrom: (m) => senders.get(m.senderId)?.username ?? squad.name,
     canShareWorlds: true,
     headerActions: (
+      <>
+      <VoiceJoinButton target={{ type: 'squad', squadId: squad.id }} me={social.user?.id} />
       <button
         type="button"
         onClick={() => setShowMembers((v) => !v)}
@@ -305,6 +309,7 @@ export function SquadChat({ squad, social, profiles, onOpenProfile, onClose, onJ
         <Users className="size-3.5" />
         {squad.members.length}
       </button>
+      </>
     ),
     drawer: showMembers ? <MembersDrawer squad={squad} social={social} onLeft={onClose} /> : null,
   };
