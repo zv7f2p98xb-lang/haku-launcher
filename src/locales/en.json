@@ -620,6 +620,30 @@
     "hoursMinutes": "{{h}}h {{m}}m",
     "sessions": "Sessions: {{count}}"
   },
+  "stats": {
+    "title": "Playtime calendar",
+    "summaryLast": "{{time}} across {{days}} active days in the last year",
+    "summaryYear": "{{time}} across {{days}} active days in {{year}}",
+    "range": "Time range",
+    "lastYear": "Last 12 months",
+    "dayPlayed": "{{time}} on {{date}}",
+    "dayNone": "No playtime on {{date}}",
+    "mostly": "mostly {{name}}",
+    "hoverHint": "Hover a day to see how long you played.",
+    "emptyHint": "Your calendar fills in as you play. Days before this update aren't recorded.",
+    "less": "Less",
+    "more": "More",
+    "none": "0m",
+    "longestStreak": "Longest streak",
+    "currentStreak": "Current streak",
+    "favorite": "Favorite profile",
+    "bestDay": "Best day",
+    "dayOne": "1 day",
+    "daysCount": "{{count}} days",
+    "keepGoing": "Play today to keep it going",
+    "version": "Minecraft {{version}}",
+    "deletedProfile": "Deleted profile"
+  },
   "crash": {
     "exitCode": "exit code {{code}}",
     "analyzing": "Looking for the cause…",
@@ -700,7 +724,7 @@
   },
   "library": {
     "title": "Library",
-    "subtitle": "Screenshots and worlds from your game folders.",
+    "subtitle": "Screenshots, worlds and playtime from your game folders.",
     "scopeLabel": "Game folder",
     "scopes": {
       "root": "Shared game folder",
@@ -709,7 +733,8 @@
     },
     "tabs": {
       "screenshots": "Screenshots",
-      "worlds": "Worlds"
+      "worlds": "Worlds",
+      "playtime": "Playtime"
     },
     "refresh": "Refresh",
     "loading": "Loading…",

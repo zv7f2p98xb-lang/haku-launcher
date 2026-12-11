@@ -309,6 +309,7 @@ export default function App() {
             {tab === 'library' && (
               <LibraryView
                 profiles={profiles.profiles}
+                playtime={playtime}
                 defaultScope={
                   activeProfile ? `profile-${activeProfile.id}` : settings.isolateVersions && version ? `version-${version}` : 'root'
                 }

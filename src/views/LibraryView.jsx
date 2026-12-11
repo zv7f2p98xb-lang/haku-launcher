@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, FolderOpen, Globe2, Images, RefreshCw } from 'lucide-react';
+import { CalendarDays, ChevronDown, FolderOpen, Globe2, Images, RefreshCw } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext.jsx';
 import ScreenshotGallery from '../components/ScreenshotGallery.jsx';
 import WorldList from '../components/WorldList.jsx';
+import PlaytimeHeatmap from '../components/PlaytimeHeatmap.jsx';
 
 /**
  * Kütüphane: seçilen oyun klasörünün ekran görüntüleri ve dünyaları.
  * Varsayılan klasör, ana sayfada seçili profil (ya da vanilla için ortak klasör).
  */
-export default function LibraryView({ defaultScope, profiles }) {
+export default function LibraryView({ defaultScope, profiles, playtime }) {
   const { t } = useLanguage();
   const [scopes, setScopes] = useState([{ scope: 'root', kind: 'root' }]);
   const [scope, setScope] = useState(defaultScope ?? 'root');
@@ -36,6 +37,7 @@ export default function LibraryView({ defaultScope, profiles }) {
   const TABS = [
     { id: 'screenshots', icon: Images },
     { id: 'worlds', icon: Globe2 },
+    { id: 'playtime', icon: CalendarDays },
   ];
 
   return (
@@ -46,8 +48,8 @@ export default function LibraryView({ defaultScope, profiles }) {
           <p className="mt-1 text-sm text-zinc-500">{t('library.subtitle')}</p>
         </div>
 
-        {/* Oyun klasörü seçici */}
-        <label className="glass relative flex w-80 items-center gap-2 rounded-xl px-3 py-2">
+        {/* Oyun klasörü seçici (oynama süresi tüm klasörleri kapsar) */}
+        <label className={`glass relative ${tab === 'playtime' ? 'invisible' : ''} flex w-80 items-center gap-2 rounded-xl px-3 py-2`}>
           <FolderOpen className="size-4 shrink-0 text-cyan-300" />
           <span className="sr-only">{t('library.scopeLabel')}</span>
           <select
@@ -92,7 +94,9 @@ export default function LibraryView({ defaultScope, profiles }) {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto pt-5 pb-10">
-        {tab === 'screenshots' ? (
+        {tab === 'playtime' ? (
+          <PlaytimeHeatmap playtime={playtime} profiles={profiles} />
+        ) : tab === 'screenshots' ? (
           <ScreenshotGallery key={`${scope}-${reloadKey}`} scope={scope} />
         ) : (
           <WorldList key={`${scope}-${reloadKey}`} scope={scope} />
