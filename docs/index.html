@@ -3,231 +3,841 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Haku Launcher — Download</title>
-    <meta name="description" content="Haku is a fast, clean Minecraft launcher for Windows. Free download." />
+    <title>Haku Launcher — Fast, Clean Minecraft Launcher for Windows</title>
+    <meta
+      name="description"
+      content="Haku is a fast, clean Minecraft launcher for Windows with Modrinth modpacks, 1-click friend worlds, squads, WebRTC voice chat, community feed, and automatic Java."
+    />
     <meta name="theme-color" content="#090c10" />
-    <link rel="icon" type="image/png" href="icon.png" />
+    <link rel="icon" type="image/png" href="./icon.png" />
     <meta property="og:title" content="Haku Launcher" />
-    <meta property="og:description" content="Fast as ice, clean as snow. A Minecraft launcher for Windows." />
-    <meta property="og:image" content="icon.png" />
-    <style>
-      @font-face {
-        font-family: 'Minecraft';
-        src: url('fonts/minecraft-regular.woff') format('woff');
-        font-weight: 400;
-        font-display: swap;
-      }
-      @font-face {
-        font-family: 'Minecraft';
-        src: url('fonts/minecraft-bold.woff') format('woff');
-        font-weight: 700;
-        font-display: swap;
-      }
-      :root {
-        --bg: #090c10;
-        --panel: rgb(255 255 255 / 0.035);
-        --line: rgb(255 255 255 / 0.08);
-        --text: #e4e4e7;
-        --muted: #a1a1aa;
-        --dim: #71717a;
-        --cyan: #22d3ee;
-        --sky: #7dd3fc;
-      }
-      * { box-sizing: border-box; }
-      html { color-scheme: dark; }
-      body {
-        margin: 0;
-        min-height: 100vh;
-        background:
-          radial-gradient(60rem 30rem at 50% -10%, rgb(34 211 238 / 0.16), transparent 70%),
-          radial-gradient(40rem 25rem at 100% 100%, rgb(125 211 252 / 0.07), transparent 70%),
-          var(--bg);
-        color: var(--text);
-        font-family: 'Minecraft', ui-monospace, monospace;
-        line-height: 1.6;
-        -webkit-font-smoothing: none;
-      }
-      a { color: var(--sky); }
-      .wrap { max-width: 64rem; margin: 0 auto; padding: 0 1.5rem; }
-
-      header.top { display: flex; align-items: center; gap: 0.6rem; padding: 1.5rem 0; }
-      header.top img { width: 28px; height: 28px; image-rendering: pixelated; }
-      header.top span { font-weight: 700; letter-spacing: 0.2em; font-size: 0.8rem; }
-      header.top a.gh { margin-left: auto; color: var(--muted); text-decoration: none; font-size: 0.8rem; }
-      header.top a.gh:hover { color: var(--text); }
-
-      .hero { text-align: center; padding: 4.5rem 0 3.5rem; }
-      .logo {
-        width: 112px; height: 112px; image-rendering: pixelated;
-        filter: drop-shadow(0 0 28px rgb(34 211 238 / 0.45));
-        animation: float 5s ease-in-out infinite;
-      }
-      @keyframes float { 50% { transform: translateY(-8px); } }
-      h1 {
-        margin: 1.25rem 0 0.25rem; font-size: clamp(3rem, 10vw, 5.5rem); line-height: 1; letter-spacing: 0.06em;
-        background: linear-gradient(180deg, #f0fdff, #7dd3fc 60%, #22d3ee);
-        -webkit-background-clip: text; background-clip: text; color: transparent;
-        text-shadow: 0 0 40px rgb(34 211 238 / 0.25);
-      }
-      .tagline { color: var(--muted); font-size: 1.05rem; margin: 0.5rem 0 2.25rem; }
-
-      .download {
-        display: inline-flex; align-items: center; gap: 0.75rem;
-        padding: 1rem 2rem; border-radius: 1rem;
-        background: var(--cyan); color: #082f36; font: inherit; font-weight: 700; font-size: 1.1rem;
-        text-decoration: none; letter-spacing: 0.04em;
-        box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25) inset, 0 10px 40px -10px rgb(34 211 238 / 0.7);
-        transition: transform 0.15s, background 0.15s;
-      }
-      .download:hover { background: #67e8f9; transform: translateY(-2px); }
-      .download:focus-visible { outline: 3px solid #f0fdff; outline-offset: 3px; }
-      .download svg { width: 1.3rem; height: 1.3rem; }
-      .meta { margin-top: 0.9rem; color: var(--dim); font-size: 0.8rem; min-height: 1.3em; }
-      .meta a { color: var(--muted); }
-      .notwin {
-        display: none; margin: 1rem auto 0; max-width: 28rem; padding: 0.6rem 1rem; border-radius: 0.75rem;
-        background: rgb(251 191 36 / 0.08); border: 1px solid rgb(251 191 36 / 0.25); color: #fde68a; font-size: 0.8rem;
-      }
-
-      section { padding: 2.5rem 0; }
-      h2 { font-size: 0.8rem; letter-spacing: 0.25em; text-transform: uppercase; color: var(--muted); text-align: center; margin: 0 0 1.5rem; }
-      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; }
-      .card {
-        background: var(--panel); border: 1px solid var(--line); border-radius: 1rem; padding: 1.25rem 1.35rem;
-        backdrop-filter: blur(8px);
-      }
-      .card .ico {
-        width: 2.4rem; height: 2.4rem; border-radius: 0.7rem; display: grid; place-items: center;
-        background: rgb(34 211 238 / 0.1); color: var(--cyan); margin-bottom: 0.8rem;
-      }
-      .card .ico svg { width: 1.2rem; height: 1.2rem; }
-      .card h3 { margin: 0 0 0.3rem; font-size: 1rem; color: #f4f4f5; }
-      .card p { margin: 0; color: var(--muted); font-size: 0.85rem; }
-
-      ol.steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.75rem; counter-reset: s; }
-      ol.steps li {
-        counter-increment: s; display: flex; gap: 1rem; align-items: flex-start;
-        background: var(--panel); border: 1px solid var(--line); border-radius: 1rem; padding: 1rem 1.25rem;
-        color: var(--muted); font-size: 0.9rem;
-      }
-      ol.steps li::before {
-        content: counter(s); flex: none; width: 1.8rem; height: 1.8rem; border-radius: 50%; display: grid; place-items: center;
-        background: var(--cyan); color: #082f36; font-weight: 700; font-size: 0.85rem;
-      }
-      ol.steps b { color: var(--text); }
-
-      footer { border-top: 1px solid var(--line); margin-top: 2.5rem; padding: 1.75rem 0 2.5rem; color: var(--dim); font-size: 0.75rem; text-align: center; }
-      footer a { color: var(--muted); }
-
-      @media (prefers-reduced-motion: reduce) { .logo { animation: none; } .download { transition: none; } }
-    </style>
+    <meta
+      property="og:description"
+      content="Fast as ice, clean as snow. Mods, 1-click friend worlds, squads, voice chat, and automatic Java for Minecraft on Windows."
+    />
+    <meta property="og:image" content="./icon.png" />
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="./app.js" defer></script>
   </head>
   <body>
-    <div class="wrap">
-      <header class="top">
-        <img src="icon.png" alt="" />
-        <span>HAKU LAUNCHER</span>
-        <a class="gh" href="https://github.com/zv7f2p98xb-lang/haku-launcher">GitHub ↗</a>
-      </header>
-
-      <main>
-        <div class="hero">
-          <img class="logo" src="icon.png" alt="Haku Launcher logo" />
-          <h1>HAKU</h1>
-          <p class="tagline">Fast as ice, clean as snow. A Minecraft launcher for Windows.</p>
-
-          <a id="download" class="download" href="https://github.com/zv7f2p98xb-lang/haku-launcher/releases/latest">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-            <span id="download-label">Download for Windows</span>
-          </a>
-          <p class="meta" id="meta">Free · Windows 10 / 11 · 64-bit</p>
-          <p class="notwin" id="notwin">Haku is currently available for Windows only.</p>
-        </div>
-
-        <section aria-labelledby="features">
-          <h2 id="features">What's inside</h2>
-          <div class="grid">
-            <div class="card">
-              <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7z"/><path d="m3 7 9 5 9-5"/><path d="M12 12v10"/></svg></div>
-              <h3>Every version</h3>
-              <p>Play any Minecraft release, plus snapshots and old versions when you want them.</p>
-            </div>
-            <div class="card">
-              <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></svg></div>
-              <h3>Mods made easy</h3>
-              <p>Profiles with Fabric, Quilt, Forge or NeoForge. Browse and install mods and modpacks from Modrinth.</p>
-            </div>
-            <div class="card">
-              <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/></svg></div>
-              <h3>Friends &amp; messages</h3>
-              <p>Create a free Haku account, add your friends and chat with them right in the launcher.</p>
-            </div>
-            <div class="card">
-              <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
-              <h3>Your accounts</h3>
-              <p>Sign in with your Microsoft account. Haku keeps your login encrypted on your PC.</p>
-            </div>
-            <div class="card">
-              <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg></div>
-              <h3>Fast &amp; light</h3>
-              <p>Quick launches, automatic file checks and a low-power mode that keeps the launcher light.</p>
-            </div>
-            <div class="card">
-              <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></div>
-              <h3>Always up to date</h3>
-              <p>Haku updates itself in the background and asks before installing.</p>
-            </div>
-          </div>
-        </section>
-
-        <section aria-labelledby="install">
-          <h2 id="install">How to install</h2>
-          <ol class="steps">
-            <li><span>Click <b>Download for Windows</b> and open the downloaded <b>Haku-Launcher-Setup</b> file.</span></li>
-            <li><span>If Windows shows <b>“Windows protected your PC”</b>, click <b>More info → Run anyway</b>. Haku isn't code-signed yet, so Windows doesn't recognise it.</span></li>
-            <li><span>Finish the installer, sign in with your Microsoft account and press <b>PLAY</b>.</span></li>
-          </ol>
-        </section>
-      </main>
-
-      <footer>
-        <p>
-          <a href="https://github.com/zv7f2p98xb-lang/haku-launcher/releases">All releases</a> ·
-          <a href="https://github.com/zv7f2p98xb-lang/haku-launcher">GitHub</a>
-        </p>
-        <p>Haku Launcher is not affiliated with Mojang Studios or Microsoft. Minecraft is a trademark of Mojang Studios.</p>
-      </footer>
+    <div class="aurora-bg" aria-hidden="true"></div>
+    <div class="snow-layer" aria-hidden="true">
+      <span class="snowflake"></span>
+      <span class="snowflake"></span>
+      <span class="snowflake"></span>
+      <span class="snowflake"></span>
+      <span class="snowflake"></span>
+      <span class="snowflake"></span>
+      <span class="snowflake"></span>
+      <span class="snowflake"></span>
     </div>
 
-    <script>
-      (function () {
-        var REPO = 'zv7f2p98xb-lang/haku-launcher';
-        var link = document.getElementById('download');
-        var meta = document.getElementById('meta');
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="#">
+          <img src="./icon.png" alt="Haku Launcher" />
+          <span class="brand-name">HAKU LAUNCHER</span>
+        </a>
+        <span class="version-pill" id="nav-version">v1.1.18</span>
 
-        // Windows dışındaki sistemlerde uyarı
-        var ua = navigator.userAgent || '';
-        if (!/Windows/i.test(ua)) document.getElementById('notwin').style.display = 'block';
+        <nav class="top-nav" aria-label="Primary navigation">
+          <a class="nav-link" href="#preview">Preview</a>
+          <a class="nav-link" href="#features">Features</a>
+          <a class="nav-link" href="#install">Install</a>
+          <a class="nav-link" href="https://github.com/zv7f2p98xb-lang/haku-launcher" target="_blank" rel="noopener">GitHub ↗</a>
+          <a
+            id="nav-download"
+            class="nav-cta"
+            href="https://github.com/zv7f2p98xb-lang/haku-launcher/releases/latest"
+          >
+            Download
+          </a>
+        </nav>
+      </div>
+    </header>
 
-        // En son sürümün kurulum dosyasını bul; olmazsa buton sürümler sayfasına gider
-        fetch('https://api.github.com/repos/' + REPO + '/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
-          .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-          .then(function (rel) {
-            var exe = (rel.assets || []).filter(function (a) { return /\.exe$/i.test(a.name); })[0];
-            if (!exe) return;
-            link.href = exe.browser_download_url;
-            var version = String(rel.tag_name || '').replace(/^v/, '');
-            var mb = (exe.size / 1048576).toFixed(0);
-            var date = new Date(rel.published_at).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' });
-            meta.textContent = '';
-            meta.append('Version ' + version + ' · ' + mb + ' MB · ' + date + ' · ');
-            var notes = document.createElement('a');
-            notes.href = rel.html_url;
-            notes.textContent = "What's new";
-            meta.append(notes);
-          })
-          .catch(function () {});
-      })();
-    </script>
+    <main>
+      <section class="hero wrap">
+        <div class="hero-badge">
+          <span class="dot" aria-hidden="true"></span>
+          <span>Free &amp; Open Source · Windows 10 / 11 · 64-bit</span>
+        </div>
+
+        <div class="hero-logo-wrap">
+          <img class="hero-icon" src="./icon.png" alt="Haku Launcher logo" />
+          <h1 class="hero-logo">
+            <span aria-hidden="true" class="hero-logo-depth">HAKU</span>
+            <span class="hero-logo-face">HAKU</span>
+          </h1>
+        </div>
+
+        <p class="hero-tagline">Fast as ice, clean as snow.</p>
+        <p class="hero-lead">
+          A lightweight Minecraft launcher built for speed and playing together — with Fabric, Quilt, Forge &amp;
+          NeoForge profiles, Modrinth mods, 1-click friend LAN worlds, squads, P2P voice chat, and automatic Java.
+        </p>
+
+        <div class="hero-actions">
+          <a
+            id="download"
+            class="btn-primary"
+            href="https://github.com/zv7f2p98xb-lang/haku-launcher/releases/latest"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12" />
+              <path d="m7 10 5 5 5-5" />
+              <path d="M5 21h14" />
+            </svg>
+            <span id="download-label">Download for Windows</span>
+          </a>
+          <a
+            class="btn-secondary"
+            href="https://github.com/zv7f2p98xb-lang/haku-launcher"
+            target="_blank"
+            rel="noopener"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22" />
+            </svg>
+            <span>View on GitHub</span>
+          </a>
+        </div>
+
+        <p class="meta" id="meta">Free · Windows 10 / 11 · 64-bit</p>
+        <p class="notwin" id="notwin">Haku is currently available for Windows only.</p>
+      </section>
+
+      <!-- Interactive Launcher Showcase -->
+      <section id="preview" class="section wrap" aria-labelledby="preview-title">
+        <div class="section-head">
+          <p class="section-kicker">Interactive Preview</p>
+          <h2 id="preview-title" class="section-title">Explore the Launcher</h2>
+          <p class="section-sub">
+            Click through all seven tabs, hit PLAY, join a Squad voice room, or tune JVM performance presets right here.
+          </p>
+        </div>
+
+        <div class="tour-pills" role="tablist" aria-label="Launcher tour shortcuts">
+          <button type="button" class="tour-pill" role="tab" aria-selected="true" data-tab-target="home">Home &amp; Quick Join</button>
+          <button type="button" class="tour-pill" role="tab" aria-selected="false" data-tab-target="versions">Versions</button>
+          <button type="button" class="tour-pill" role="tab" aria-selected="false" data-tab-target="profiles">Mods &amp; Profiles</button>
+          <button type="button" class="tour-pill" role="tab" aria-selected="false" data-tab-target="library">Playtime &amp; Library</button>
+          <button type="button" class="tour-pill" role="tab" aria-selected="false" data-tab-target="community">Community</button>
+          <button type="button" class="tour-pill" role="tab" aria-selected="false" data-tab-target="friends">Squads &amp; Voice</button>
+          <button type="button" class="tour-pill" role="tab" aria-selected="false" data-tab-target="settings">Java &amp; Settings</button>
+        </div>
+
+        <div class="launcher-shell" id="launcher-mockup">
+          <!-- TitleBar -->
+          <div class="mk-titlebar">
+            <div class="mk-titlebar-brand">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="2" y1="12" x2="22" y2="12" />
+                <line x1="12" y1="2" x2="12" y2="22" />
+                <path d="m20 16-4-4 4-4" />
+                <path d="m4 8 4 4-4 4" />
+                <path d="m16 4-4 4-4-4" />
+                <path d="m8 20 4-4 4 4" />
+              </svg>
+              <span>HAKU LAUNCHER</span>
+            </div>
+            <div class="mk-window-controls" aria-hidden="true">
+              <span class="mk-win-btn">—</span>
+              <span class="mk-win-btn">□</span>
+              <span class="mk-win-btn">✕</span>
+            </div>
+          </div>
+
+          <div class="mk-body">
+            <!-- Left Sidebar -->
+            <aside class="mk-sidebar" aria-label="Launcher navigation">
+              <div class="mk-nav-list" role="tablist" aria-label="Launcher tabs">
+                <div class="mk-nav-item is-active">
+                  <button type="button" class="mk-nav-btn is-active" role="tab" aria-selected="true" aria-label="Home" data-tab-target="home">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                  </button>
+                  <span class="mk-nav-indicator" aria-hidden="true"></span>
+                  <span class="mk-tooltip">Home</span>
+                </div>
+
+                <div class="mk-nav-item">
+                  <button type="button" class="mk-nav-btn" role="tab" aria-selected="false" aria-label="Versions" data-tab-target="versions">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>
+                  </button>
+                  <span class="mk-nav-indicator" aria-hidden="true"></span>
+                  <span class="mk-tooltip">Versions</span>
+                </div>
+
+                <div class="mk-nav-item">
+                  <button type="button" class="mk-nav-btn" role="tab" aria-selected="false" aria-label="Profiles" data-tab-target="profiles">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3Z"/><path d="m7 16.5-4.74-2.85"/><path d="m7 16.5 5-3"/><path d="M7 16.5v5.17"/><path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5Z"/><path d="m17 16.5-5-3"/><path d="m17 16.5 4.74-2.85"/><path d="M17 16.5v5.17"/><path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0Z"/><path d="M12 8 7.26 5.15"/><path d="m12 8 4.74-2.85"/><path d="M12 13.5V8"/></svg>
+                  </button>
+                  <span class="mk-nav-indicator" aria-hidden="true"></span>
+                  <span class="mk-tooltip">Profiles</span>
+                </div>
+
+                <div class="mk-nav-item">
+                  <button type="button" class="mk-nav-btn" role="tab" aria-selected="false" aria-label="Library" data-tab-target="library">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 22H4a2 2 0 0 1-2-2V6"/><path d="m22 13-1.296-1.296a2.41 2.41 0 0 0-3.408 0L11 18"/><circle cx="12" cy="8" r="2"/><rect width="16" height="16" x="6" y="2" rx="2"/></svg>
+                  </button>
+                  <span class="mk-nav-indicator" aria-hidden="true"></span>
+                  <span class="mk-tooltip">Library</span>
+                </div>
+
+                <div class="mk-nav-item">
+                  <button type="button" class="mk-nav-btn" role="tab" aria-selected="false" aria-label="Community" data-tab-target="community">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></svg>
+                  </button>
+                  <span class="mk-nav-indicator" aria-hidden="true"></span>
+                  <span class="mk-tooltip">Community</span>
+                </div>
+
+                <div class="mk-nav-item">
+                  <button type="button" class="mk-nav-btn" role="tab" aria-selected="false" aria-label="Friends" data-tab-target="friends">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    <span class="mk-badge">2</span>
+                  </button>
+                  <span class="mk-nav-indicator" aria-hidden="true"></span>
+                  <span class="mk-tooltip">Friends</span>
+                </div>
+
+                <div class="mk-nav-item">
+                  <button type="button" class="mk-nav-btn" role="tab" aria-selected="false" aria-label="Settings" data-tab-target="settings">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+                  </button>
+                  <span class="mk-nav-indicator" aria-hidden="true"></span>
+                  <span class="mk-tooltip">Settings</span>
+                </div>
+              </div>
+
+              <div class="mk-console-wrap">
+                <button type="button" class="mk-nav-btn" id="mk-console-toggle" aria-label="Game console" aria-expanded="false">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
+                  <span class="mk-playing-dot" id="mk-playing-dot" hidden></span>
+                </button>
+                <span class="mk-tooltip">Game console</span>
+              </div>
+            </aside>
+
+            <!-- Main Views Container -->
+            <div class="mk-main">
+              <!-- TAB 1: HOME -->
+              <div class="mk-view mk-view--home is-active" data-tab-panel="home" role="tabpanel">
+                <div class="mk-home-inner">
+                  <div class="mk-home-top">
+                    <div>
+                      <div class="hero-logo hero-logo--sm" aria-hidden="true">
+                        <span class="hero-logo-depth">HAKU</span>
+                        <span class="hero-logo-face">HAKU</span>
+                      </div>
+                      <p class="mk-home-tagline font-haku">Fast as ice, clean as snow.</p>
+                    </div>
+
+                    <div class="mk-quickjoin">
+                      <div class="mk-qj-label">
+                        <span>Quick Join</span>
+                        <span class="mk-tag mk-tag--cyan">2 online</span>
+                      </div>
+                      <div class="mk-qj-row">
+                        <div class="mk-qj-info">
+                          <div class="mk-qj-name">Frost SMP</div>
+                          <div class="mk-qj-sub">24/100 players · 18 ms</div>
+                        </div>
+                        <button type="button" class="mk-qj-btn" data-launch-trigger="Frost SMP">Join</button>
+                      </div>
+
+                      <div class="mk-qj-divider"></div>
+
+                      <div class="mk-qj-label">
+                        <span>Friends' Worlds</span>
+                        <span class="mk-tag mk-tag--emerald">e4mc LAN</span>
+                      </div>
+                      <div class="mk-qj-row">
+                        <span class="mk-avatar mk-avatar--emerald">A</span>
+                        <div class="mk-qj-info">
+                          <div class="mk-qj-name">@alex · Cozy Survival</div>
+                          <div class="mk-qj-sub">Fabric 1.21.4 · 1-click LAN</div>
+                        </div>
+                        <button type="button" class="mk-qj-btn" data-launch-trigger="@alex LAN World">Join</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="mk-bottom-bar">
+                    <div class="mk-select-group">
+                      <label class="mk-select-label" for="mk-profile-select">Profile / Version</label>
+                      <select class="mk-select" id="mk-profile-select">
+                        <option value="FPS Boost · Fabric 1.21.4">FPS Boost · Fabric 1.21.4</option>
+                        <option value="Tech Pack · NeoForge 1.21.1">Tech Pack · NeoForge 1.21.1</option>
+                        <option value="Minecraft 1.21.4">Minecraft 1.21.4 (Vanilla)</option>
+                      </select>
+                    </div>
+
+                    <div class="mk-playtime-mid" id="mk-playtime-mid">
+                      <span>Played 42h 15m · Java 21 (Haku)</span>
+                    </div>
+
+                    <div class="mk-progress-wrap" id="mk-progress-wrap" hidden>
+                      <div class="mk-progress-top">
+                        <span id="mk-progress-label">Checking Java...</span>
+                        <span id="mk-progress-pct">0%</span>
+                      </div>
+                      <div class="mk-progress-track">
+                        <div class="mk-progress-fill" id="mk-progress-fill"></div>
+                      </div>
+                    </div>
+
+                    <button type="button" class="mk-play-btn" id="mk-play-btn" aria-label="Play Minecraft">
+                      <img id="mk-play-img" src="./assets/play-button.png" alt="PLAY" draggable="false" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- TAB 2: VERSIONS -->
+              <div class="mk-view" data-tab-panel="versions" role="tabpanel" hidden>
+                <div class="mk-view-header">
+                  <div>
+                    <h3 class="mk-view-title">Versions</h3>
+                    <p class="mk-view-sub">Choose the Minecraft version you want to play.</p>
+                  </div>
+                  <div class="mk-pills" id="mk-version-filters">
+                    <button type="button" class="mk-pill is-active" data-vfilter="all">All</button>
+                    <button type="button" class="mk-pill" data-vfilter="release">Releases</button>
+                    <button type="button" class="mk-pill" data-vfilter="snapshot">Snapshots</button>
+                    <button type="button" class="mk-pill" data-vfilter="installed">Installed</button>
+                  </div>
+                </div>
+                <div class="mk-version-list" id="mk-version-list"></div>
+              </div>
+
+              <!-- TAB 3: PROFILES & MODS -->
+              <div class="mk-view" data-tab-panel="profiles" role="tabpanel" hidden>
+                <div class="mk-view-header">
+                  <div>
+                    <h3 class="mk-view-title">Profiles</h3>
+                    <p class="mk-view-sub">Separate mod loaders, Modrinth mods, and per-profile skins.</p>
+                  </div>
+                  <div class="mk-pills">
+                    <button type="button" class="mk-btn-cyan" id="mk-fps-boost-btn">1-Click FPS Boost</button>
+                  </div>
+                </div>
+
+                <div class="mk-split">
+                  <div class="mk-list-col" id="mk-profile-list">
+                    <button type="button" class="mk-profile-item is-active" data-profile="fps">
+                      <div style="font-size:13px;font-weight:700;">FPS Boost</div>
+                      <div style="font-size:11px;color:var(--muted);margin-top:2px;">Fabric 1.21.4 · Skin: Winter Coat</div>
+                    </button>
+                    <button type="button" class="mk-profile-item" data-profile="tech">
+                      <div style="font-size:13px;font-weight:700;">Tech Pack</div>
+                      <div style="font-size:11px;color:var(--muted);margin-top:2px;">NeoForge 1.21.1 · 28 mods</div>
+                    </button>
+                    <button type="button" class="mk-profile-item" data-profile="shared">
+                      <div style="font-size:13px;font-weight:700;">Cozy Winter</div>
+                      <div style="font-size:11px;color:var(--sky);margin-top:2px;">Shared by @alex · Fabric 1.21.4</div>
+                    </button>
+                  </div>
+
+                  <div class="mk-card" style="display:flex;flex-direction:column;min-height:0;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.75rem;">
+                      <div>
+                        <strong id="mk-prof-name" style="font-size:14px;">FPS Boost</strong>
+                        <span class="mk-tag mk-tag--cyan" id="mk-prof-meta" style="margin-left:6px;">Fabric 1.21.4</span>
+                      </div>
+                      <div class="mk-pills">
+                        <button type="button" class="mk-pill is-active" data-psub="installed">Installed Mods</button>
+                        <button type="button" class="mk-pill" data-psub="store">Modrinth Store</button>
+                      </div>
+                    </div>
+                    <div id="mk-mods-container" style="overflow-y:auto;flex:1;"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- TAB 4: LIBRARY & PLAYTIME -->
+              <div class="mk-view" data-tab-panel="library" role="tabpanel" hidden>
+                <div class="mk-view-header">
+                  <div>
+                    <h3 class="mk-view-title">Library</h3>
+                    <p class="mk-view-sub">Playtime heatmap, world backups, and screenshots.</p>
+                  </div>
+                  <div class="mk-pills" id="mk-library-tabs">
+                    <button type="button" class="mk-pill is-active" data-lsub="playtime">Playtime</button>
+                    <button type="button" class="mk-pill" data-lsub="worlds">Worlds</button>
+                    <button type="button" class="mk-pill" data-lsub="screenshots">Screenshots</button>
+                  </div>
+                </div>
+
+                <div data-lpanel="playtime">
+                  <div class="mk-stats-grid">
+                    <div class="mk-stat-box">
+                      <div class="mk-stat-val">148h 20m</div>
+                      <div class="mk-stat-lbl">Total playtime</div>
+                    </div>
+                    <div class="mk-stat-box">
+                      <div class="mk-stat-val">14 days</div>
+                      <div class="mk-stat-lbl">Longest streak</div>
+                    </div>
+                    <div class="mk-stat-box">
+                      <div class="mk-stat-val">6 days</div>
+                      <div class="mk-stat-lbl">Current streak</div>
+                    </div>
+                    <div class="mk-stat-box">
+                      <div class="mk-stat-val">FPS Boost</div>
+                      <div class="mk-stat-lbl">Favorite profile</div>
+                    </div>
+                  </div>
+
+                  <div class="mk-heatmap-box">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;font-size:11.5px;">
+                      <strong style="color:var(--text);">Last 12 months · 53 weeks</strong>
+                      <span id="mk-hm-hover" style="color:var(--sky);">Hover a day to inspect playtime</span>
+                    </div>
+                    <div class="mk-heatmap-grid" id="mk-heatmap-grid"></div>
+                  </div>
+                </div>
+
+                <div data-lpanel="worlds" hidden>
+                  <div class="mk-worlds-grid">
+                    <div class="mk-card">
+                      <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <strong style="font-size:13.5px;">Frostbite Survival</strong>
+                        <span class="mk-tag mk-tag--cyan">Survival</span>
+                      </div>
+                      <p style="font-size:11.5px;color:var(--muted);margin:0.35rem 0 0.7rem;">Last played today · 142 MB</p>
+                      <button type="button" class="mk-btn-ghost mk-backup-btn">Backup to .zip</button>
+                    </div>
+                    <div class="mk-card">
+                      <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <strong style="font-size:13.5px;">Redstone Lab</strong>
+                        <span class="mk-tag mk-tag--amber">Creative</span>
+                      </div>
+                      <p style="font-size:11.5px;color:var(--muted);margin:0.35rem 0 0.7rem;">Last played 3 days ago · 68 MB</p>
+                      <button type="button" class="mk-btn-ghost mk-backup-btn">Backup to .zip</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div data-lpanel="screenshots" hidden>
+                  <div class="mk-screens-grid">
+                    <div class="mk-card">
+                      <div class="mk-shot-thumb mk-shot-thumb--1"></div>
+                      <div style="font-size:12px;font-weight:600;">2026-12-11_snowy_base.png</div>
+                      <div style="font-size:11px;color:var(--dim);">FPS Boost · Fabric 1.21.4</div>
+                    </div>
+                    <div class="mk-card">
+                      <div class="mk-shot-thumb mk-shot-thumb--2"></div>
+                      <div style="font-size:12px;font-weight:600;">2026-12-10_aurora_valley.png</div>
+                      <div style="font-size:11px;color:var(--dim);">Cozy Winter · Shaders</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- TAB 5: COMMUNITY -->
+              <div class="mk-view" data-tab-panel="community" role="tabpanel" hidden>
+                <div class="mk-view-header">
+                  <div>
+                    <h3 class="mk-view-title">Community</h3>
+                    <p class="mk-view-sub">Public feed for discussions, Q&amp;A, build showcases, and verified mods.</p>
+                  </div>
+                  <div class="mk-pills" id="mk-community-filters">
+                    <button type="button" class="mk-pill is-active" data-cfilter="all">All</button>
+                    <button type="button" class="mk-pill" data-cfilter="mod">Mod</button>
+                    <button type="button" class="mk-pill" data-cfilter="question">Question</button>
+                    <button type="button" class="mk-pill" data-cfilter="showcase">Showcase</button>
+                  </div>
+                </div>
+
+                <div class="mk-feed" id="mk-community-feed">
+                  <article class="mk-card" data-ckind="mod">
+                    <div class="mk-post-head">
+                      <span class="mk-avatar mk-avatar--emerald">M</span>
+                      <strong style="color:var(--text);">@maya</strong>
+                      <span class="mk-tag mk-tag--emerald">Mod</span>
+                      <span>· 2h ago</span>
+                    </div>
+                    <div style="font-size:13.5px;font-weight:700;">FrostHUD 1.2.0 — Minimal ice coordinates &amp; FPS overlay</div>
+                    <p style="font-size:12px;color:var(--muted);margin:0.3rem 0 0.55rem;">
+                      SHA-256 verified Fabric 1.21.4 jar (184 KB). Installs directly into a compatible profile.
+                    </p>
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
+                      <button type="button" class="mk-btn-ghost mk-like-btn" data-likes="38">♥ <span>38</span></button>
+                      <button type="button" class="mk-btn-cyan mk-install-jar-btn">Install to FPS Boost</button>
+                    </div>
+                  </article>
+
+                  <article class="mk-card" data-ckind="question">
+                    <div class="mk-post-head">
+                      <span class="mk-avatar mk-avatar--amber">L</span>
+                      <strong style="color:var(--text);">@liam</strong>
+                      <span class="mk-tag mk-tag--amber">Question</span>
+                      <span class="mk-tag mk-tag--emerald">Solved</span>
+                    </div>
+                    <div style="font-size:13.5px;font-weight:700;">Best JVM profile for 180+ NeoForge mods with 16 GB RAM?</div>
+                    <p style="font-size:12px;color:var(--muted);margin:0.3rem 0 0.55rem;">
+                      Accepted solution: Allocate 8 GB and pick <strong>Low Latency (ZGC)</strong> on Java 21.
+                    </p>
+                    <button type="button" class="mk-btn-ghost mk-like-btn" data-likes="24">♥ <span>24</span></button>
+                  </article>
+
+                  <article class="mk-card" data-ckind="showcase">
+                    <div class="mk-post-head">
+                      <span class="mk-avatar mk-avatar--cyan">A</span>
+                      <strong style="color:var(--text);">@alex</strong>
+                      <span class="mk-tag mk-tag--fuchsia">Showcase</span>
+                    </div>
+                    <div style="font-size:13.5px;font-weight:700;">Glacier Citadel built in survival with our Squad</div>
+                    <p style="font-size:12px;color:var(--muted);margin:0.3rem 0 0.55rem;">
+                      3 weeks on Cozy Winter modpack · EXIF-stripped JPEG showcase.
+                    </p>
+                    <button type="button" class="mk-btn-ghost mk-like-btn" data-likes="61">♥ <span>61</span></button>
+                  </article>
+                </div>
+              </div>
+
+              <!-- TAB 6: FRIENDS, SQUADS & VOICE -->
+              <div class="mk-view" data-tab-panel="friends" role="tabpanel" hidden>
+                <div class="mk-view-header">
+                  <div>
+                    <h3 class="mk-view-title">Friends &amp; Squads</h3>
+                    <p class="mk-view-sub">Meet up with your friends. Live status, modpack sharing, and P2P voice.</p>
+                  </div>
+                  <span class="mk-tag mk-tag--emerald">Signed in as @steve</span>
+                </div>
+
+                <div class="mk-friends-grid">
+                  <div class="mk-list-col">
+                    <div class="mk-card">
+                      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.45rem;">
+                        <strong style="font-size:12.5px;">Squad: Winter Crew</strong>
+                        <span class="mk-tag mk-tag--emerald">2 in voice</span>
+                      </div>
+                      <p style="font-size:11.5px;color:var(--muted);margin:0 0 0.55rem;">4 members · WebRTC P2P encrypted</p>
+                      <button type="button" class="mk-btn-cyan" id="mk-join-voice-btn">Join Voice</button>
+                    </div>
+
+                    <div class="mk-card">
+                      <div style="font-size:11px;font-weight:700;color:var(--dim);text-transform:uppercase;margin-bottom:0.45rem;">Friends</div>
+                      <div class="mk-mod-row">
+                        <div style="display:flex;align-items:center;gap:0.5rem;">
+                          <span class="mk-avatar mk-avatar--emerald">A</span>
+                          <div>
+                            <div style="font-size:12px;font-weight:600;">@alex</div>
+                            <div style="font-size:10.5px;color:var(--emerald);">Playing Fabric 1.21.4 · LAN open</div>
+                          </div>
+                        </div>
+                        <button type="button" class="mk-qj-btn" data-launch-trigger="@alex LAN World">Join</button>
+                      </div>
+                      <div class="mk-mod-row">
+                        <div style="display:flex;align-items:center;gap:0.5rem;">
+                          <span class="mk-avatar mk-avatar--cyan">M</span>
+                          <div>
+                            <div style="font-size:12px;font-weight:600;">@maya</div>
+                            <div style="font-size:10.5px;color:var(--sky);">Online</div>
+                          </div>
+                        </div>
+                        <span class="mk-tag mk-tag--zinc">DM</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="mk-chat-box">
+                    <div class="mk-chat-head">
+                      <strong style="font-size:12.5px;"># Winter Crew</strong>
+                      <span style="font-size:11px;color:var(--muted);">Squad Chat</span>
+                    </div>
+                    <div class="mk-chat-msgs" id="mk-chat-msgs">
+                      <div>
+                        <strong style="color:var(--sky);">@alex</strong>
+                        <span style="color:var(--dim);font-size:10.5px;"> 20:14</span>
+                        <div style="color:var(--text-secondary);">Hop in voice, I opened Cozy Survival to LAN!</div>
+                        <div class="mk-pack-embed">
+                          <div>
+                            <div style="font-weight:700;font-size:11.5px;">Cozy Winter Pack</div>
+                            <div style="font-size:10.5px;color:var(--muted);">18 mods · Fabric 1.21.4</div>
+                          </div>
+                          <button type="button" class="mk-btn-cyan" id="mk-install-pack-btn">Install Profile</button>
+                        </div>
+                      </div>
+                      <div>
+                        <strong style="color:var(--emerald);">@maya</strong>
+                        <span style="color:var(--dim);font-size:10.5px;"> 20:15</span>
+                        <div style="color:var(--text-secondary);">Installed in 4 seconds, joining now!</div>
+                      </div>
+                    </div>
+                    <form class="mk-chat-form" id="mk-chat-form">
+                      <input type="text" class="mk-chat-input" id="mk-chat-input" placeholder="Message Winter Crew..." maxlength="120" />
+                      <button type="submit" class="mk-btn-cyan">Send</button>
+                    </form>
+                  </div>
+                </div>
+              </div>
+
+              <!-- TAB 7: SETTINGS, JAVA, JVM & WARDROBE -->
+              <div class="mk-view" data-tab-panel="settings" role="tabpanel" hidden>
+                <div class="mk-view-header">
+                  <div>
+                    <h3 class="mk-view-title">Settings</h3>
+                    <p class="mk-view-sub">Memory, managed Java, JVM presets, process priority, and skin wardrobe.</p>
+                  </div>
+                </div>
+
+                <div class="mk-settings-grid">
+                  <div class="mk-card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.45rem;">
+                      <strong style="font-size:12.5px;">Memory (RAM)</strong>
+                      <span id="mk-ram-val" class="font-haku" style="color:var(--sky);font-size:12px;font-weight:700;">6 GB (6144 MB)</span>
+                    </div>
+                    <input type="range" class="haku-range" id="mk-ram-slider" min="2" max="12" step="1" value="6" style="--fill:40%" aria-label="Allocated RAM in GB" />
+                    <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--dim);margin-top:0.35rem;">
+                      <span>Min: 2 GB</span>
+                      <span>System safe cap: 12 GB</span>
+                    </div>
+
+                    <div style="height:1px;background:var(--line);margin:0.7rem 0;"></div>
+
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.45rem;">
+                      <div>
+                        <div style="font-size:12.5px;font-weight:600;">Install Java automatically</div>
+                        <div style="font-size:10.5px;color:var(--dim);">Portable Temurin 8 / 17 / 21 / 25 (SHA-256)</div>
+                      </div>
+                      <button type="button" class="mk-toggle is-on" role="switch" aria-checked="true" aria-label="Install Java automatically">
+                        <span class="mk-toggle-knob"></span>
+                      </button>
+                    </div>
+                    <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+                      <span class="mk-tag mk-tag--cyan">Java 21 · Haku</span>
+                      <span class="mk-tag mk-tag--cyan">Java 17 · Haku</span>
+                    </div>
+                  </div>
+
+                  <div class="mk-card">
+                    <strong style="font-size:12.5px;display:block;margin-bottom:0.45rem;">JVM Performance Profile</strong>
+                    <div style="display:flex;flex-direction:column;gap:0.35rem;" id="mk-jvm-presets">
+                      <button type="button" class="mk-preset-btn is-active" data-preset="lowLatency">
+                        <strong>Low Latency (ZGC)</strong> <span class="mk-tag mk-tag--cyan">Recommended</span>
+                      </button>
+                      <button type="button" class="mk-preset-btn" data-preset="largeModpack">
+                        <strong>Large Modpack (Aikar G1)</strong>
+                      </button>
+                      <button type="button" class="mk-preset-btn" data-preset="light">
+                        <strong>Light (Low RAM)</strong>
+                      </button>
+                    </div>
+                    <div class="mk-code-preview" id="mk-jvm-flags">
+                      -XX:+UseZGC -XX:+ZGenerational -XX:+UnlockExperimentalVMOptions
+                    </div>
+                  </div>
+
+                  <div class="mk-card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                      <div>
+                        <div style="font-size:12.5px;font-weight:600;">Boost game process priority</div>
+                        <div style="font-size:10.5px;color:var(--dim);">Runs Minecraft at Windows High priority</div>
+                      </div>
+                      <button type="button" class="mk-toggle is-on" role="switch" aria-checked="true" aria-label="Boost game process priority">
+                        <span class="mk-toggle-knob"></span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="mk-card">
+                    <strong style="font-size:12.5px;">Skin Wardrobe (40 slots)</strong>
+                    <div class="mk-wardrobe-row" id="mk-wardrobe">
+                      <button type="button" class="mk-skin-card is-active">
+                        <div style="font-weight:700;color:var(--sky);">Winter Coat</div>
+                        <div style="font-size:10px;color:var(--dim);">Bound: FPS Boost</div>
+                      </button>
+                      <button type="button" class="mk-skin-card">
+                        <div style="font-weight:700;">Engineer</div>
+                        <div style="font-size:10px;color:var(--dim);">Bound: Tech Pack</div>
+                      </button>
+                      <button type="button" class="mk-skin-card">
+                        <div style="font-weight:700;">Classic</div>
+                        <div style="font-size:10px;color:var(--dim);">Default (*)</div>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Floating VoiceBar (hidden until Join Voice is clicked) -->
+          <div class="mk-voice-bar" id="mk-voice-bar" hidden>
+            <span class="mk-voice-dot" aria-hidden="true"></span>
+            <div style="margin-right:0.35rem;">
+              <div style="font-size:11.5px;font-weight:700;color:var(--text);">Winter Crew</div>
+              <div style="font-size:10px;color:var(--emerald);">Connected · 3 in voice</div>
+            </div>
+            <button type="button" class="mk-voice-btn" id="mk-voice-mute">Mute</button>
+            <button type="button" class="mk-voice-btn" id="mk-voice-deafen">Deafen</button>
+            <button type="button" class="mk-voice-leave" id="mk-voice-leave">Leave</button>
+          </div>
+
+          <!-- Slide-up Game Console Drawer -->
+          <div class="mk-console-drawer" id="mk-console-drawer" hidden>
+            <div class="mk-console-head">
+              <span>Game Console</span>
+              <button type="button" class="mk-btn-ghost" id="mk-console-close">Close</button>
+            </div>
+            <div class="mk-console-logs" id="mk-console-logs">
+              <div>[Haku] Resolved portable Java 21 (Temurin-21.0.5)</div>
+              <div>[Haku] Applied JVM preset: lowLatency (ZGC + ZGenerational)</div>
+              <div>[Haku] Set game process priority to HIGH</div>
+              <div>[e4mc] Domain assigned: winter-crew.e4mc.link</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Feature Bento Grid -->
+      <section id="features" class="section wrap" aria-labelledby="features-title">
+        <div class="section-head">
+          <p class="section-kicker">What's Inside v1.1.18</p>
+          <h2 id="features-title" class="section-title">Everything You Need to Play</h2>
+          <p class="section-sub">
+            Built from the ground up with Electron sandboxing, encrypted credentials, and zero bloat.
+          </p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="feature-card">
+            <div class="feature-top">
+              <div class="feature-ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></svg>
+              </div>
+              <span class="mk-tag mk-tag--cyan">Modding</span>
+            </div>
+            <h3>Profiles, Loaders &amp; Modrinth</h3>
+            <p>Isolated profiles for Vanilla, Fabric, Quilt, Forge, and NeoForge with built-in Modrinth browsing.</p>
+            <ul class="feature-list">
+              <li>Drag &amp; drop .mrpack modpack importer</li>
+              <li>1-click FPS Boost (Sodium, Lithium, FerriteCore)</li>
+              <li>Automatic dependency &amp; hash verification</li>
+            </ul>
+            <button type="button" class="feature-jump" data-jump-tab="profiles">Preview in launcher →</button>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-top">
+              <div class="feature-ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+              </div>
+              <span class="mk-tag mk-tag--emerald">Voice &amp; Squads</span>
+            </div>
+            <h3>Squads &amp; P2P Voice Chat</h3>
+            <p>Create 3–10 player Squads, message friends directly, and hop into encrypted WebRTC voice rooms.</p>
+            <ul class="feature-list">
+              <li>Direct 1-on-1 calls &amp; Squad voice channels</li>
+              <li>Per-user volume (0–200%) &amp; noise suppression</li>
+              <li>Live online &amp; in-game status with privacy controls</li>
+            </ul>
+            <button type="button" class="feature-jump" data-jump-tab="friends">Preview in launcher →</button>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-top">
+              <div class="feature-ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+              </div>
+              <span class="mk-tag mk-tag--cyan">Multiplayer</span>
+            </div>
+            <h3>1-Click Friend Worlds &amp; Sharing</h3>
+            <p>No port forwarding or heavy zip uploads. Share modpacks in chat and join friend LAN worlds in one click.</p>
+            <ul class="feature-list">
+              <li>Auto e4mc tunnel when opening a world to LAN</li>
+              <li>Modpack sharing via verified Modrinth lists</li>
+              <li>Quick Join server panel with live ping</li>
+            </ul>
+            <button type="button" class="feature-jump" data-jump-tab="home">Preview in launcher →</button>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-top">
+              <div class="feature-ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></svg>
+              </div>
+              <span class="mk-tag mk-tag--fuchsia">Social</span>
+            </div>
+            <h3>Community Feed</h3>
+            <p>A public hub inside the launcher for discussions, troubleshooting Q&amp;A, build showcases, and mods.</p>
+            <ul class="feature-list">
+              <li>EXIF-stripped JPEG showcases &amp; marked solutions</li>
+              <li>SHA-256 &amp; loader-verified .jar mod uploads</li>
+              <li>Built-in reporting, blocking, and moderation</li>
+            </ul>
+            <button type="button" class="feature-jump" data-jump-tab="community">Preview in launcher →</button>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-top">
+              <div class="feature-ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg>
+              </div>
+              <span class="mk-tag mk-tag--amber">Performance</span>
+            </div>
+            <h3>Automatic Java &amp; JVM Presets</h3>
+            <p>Never hunt for the right Java version again. Haku fetches portable Temurin runtimes automatically.</p>
+            <ul class="feature-list">
+              <li>Portable Adoptium Temurin 8, 17, 21 &amp; 25 JREs</li>
+              <li>1-click ZGC, Aikar G1 &amp; Light JVM flag presets</li>
+              <li>Windows High process priority &amp; crash analyzer</li>
+            </ul>
+            <button type="button" class="feature-jump" data-jump-tab="settings">Preview in launcher →</button>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-top">
+              <div class="feature-ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </div>
+              <span class="mk-tag mk-tag--emerald">Security &amp; Library</span>
+            </div>
+            <h3>Skin Wardrobe, Library &amp; Privacy</h3>
+            <p>Track your playtime, back up worlds, bind custom skins per profile, and keep your logins encrypted.</p>
+            <ul class="feature-list">
+              <li>40-slot Skin Wardrobe with auto-swap on launch</li>
+              <li>53-week playtime heatmap &amp; .zip world backups</li>
+              <li>OS-encrypted accounts &amp; consent-based updates</li>
+            </ul>
+            <button type="button" class="feature-jump" data-jump-tab="library">Preview in launcher →</button>
+          </article>
+        </div>
+      </section>
+
+      <!-- How to Install -->
+      <section id="install" class="section wrap" aria-labelledby="install-title">
+        <div class="section-head">
+          <p class="section-kicker">Get Started</p>
+          <h2 id="install-title" class="section-title">How to Install</h2>
+        </div>
+
+        <ol class="steps">
+          <li>
+            <span>Click <b>Download for Windows</b> above and run the downloaded <b>Haku-Launcher-Setup</b> installer.</span>
+          </li>
+          <li>
+            <span>
+              If Windows SmartScreen shows <b>“Windows protected your PC”</b>, click <b>More info → Run anyway</b>. Haku
+              is open source and not code-signed yet, so Windows flags new releases.
+            </span>
+          </li>
+          <li>
+            <span>Finish setup, sign in with your Microsoft account (or play offline), and press <b>PLAY</b>.</span>
+          </li>
+        </ol>
+      </section>
+    </main>
+
+    <footer class="wrap">
+      <p>
+        <a href="https://github.com/zv7f2p98xb-lang/haku-launcher/releases">All releases</a> ·
+        <a href="https://github.com/zv7f2p98xb-lang/haku-launcher">GitHub</a>
+      </p>
+      <p>Haku Launcher is not affiliated with Mojang Studios or Microsoft. Minecraft is a trademark of Mojang Studios.</p>
+    </footer>
   </body>
 </html>
