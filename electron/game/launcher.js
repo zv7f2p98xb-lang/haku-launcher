@@ -715,19 +715,32 @@ async function launchGame(versionId, launchOptions = {}) {
 
 /**
  * Arkadaşlarla oynama: modlu profillere e4mc eklenir (Open to LAN dünyayı internete açar ve adresi
- * Haku arkadaşlara ilan eder). En iyi çaba: ağ yoksa ya da bu sürüm için e4mc yoksa oyun yine açılır.
+ * Haku arkadaşlara ilan eder). e4mc'nin bu sürüm/loader için sürümü yoksa (ör. Forge 1.21+) aynı
+ * altyapıyı kullanan e4all denenir. En iyi çaba: ağ yoksa ya da ikisi de yoksa oyun yine açılır.
  */
 async function ensureE4mc(profile, gameDir) {
   if (!lanHost.MOD_LOADERS.has(profile.loader)) return;
+  const target = { mcVersion: profile.mcVersion, loader: profile.loader, gameDir };
+  let lastError = null;
   try {
     const items = await modrinth.installedItems(gameDir);
-    if (items.some((item) => item.projectId === lanHost.E4MC_PROJECT_ID)) return;
+    if (items.some((item) => lanHost.HOST_MOD_IDS.includes(item.projectId))) return;
     progress('friends');
-    const res = await modrinth.installProject({ mcVersion: profile.mcVersion, loader: profile.loader, gameDir }, lanHost.E4MC_PROJECT_ID, {});
-    if (res.installed.length) log('info', `[Haku]: Added e4mc so friends can join your LAN worlds (${res.installed.map((i) => i.title).join(', ')}).`);
+    for (const projectId of lanHost.HOST_MOD_IDS) {
+      try {
+        const res = await modrinth.installProject(target, projectId, {});
+        if (res.installed.length) log('info', `[Haku]: Added ${res.installed.map((i) => i.title).join(', ')} so friends can join your LAN worlds.`);
+        return;
+      } catch (err) {
+        lastError = err;
+        // Yalnızca "bu sürüm için yok" durumunda sıradakine geç; ağ hatasında boşuna deneme
+        if (err?.code !== 'noCompatibleVersion') break;
+      }
+    }
   } catch (err) {
-    log('info', `[Haku]: e4mc not added (${err?.code ?? err?.message ?? err}); friends won't be able to join over the internet.`);
+    lastError = err;
   }
+  log('info', `[Haku]: No world-sharing mod added for ${profile.loader} ${profile.mcVersion} (${lastError?.code ?? lastError?.message ?? lastError}); friends won't be able to join over the internet.`);
 }
 
 /** Profili (vanilla / Fabric / Quilt / Forge / NeoForge) kendi oyun klasöründe başlatır. */
