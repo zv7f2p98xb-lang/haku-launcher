@@ -8,6 +8,7 @@ const { getConfig } = require('./config');
 const sessionStore = require('./session-store');
 const { sanitizeSharePack, buildWorldPack, sanitizeWorldPack } = require('../game/share-pack');
 const modrinth = require('../game/modrinth');
+const worldFiles = require('../game/world-files');
 const lanHost = require('../game/lan-host');
 const activity = require('../game/activity');
 const store = require('../settings-store');
@@ -660,6 +661,7 @@ function emitFriendWorldsEvent(changed) {
   sendToRenderer('social:friendWorldsChanged', {
     changed: Boolean(changed),
     realtimeConnected: worldsRealtimeConnected,
+    upload: worldUpload,
   });
 }
 
@@ -804,23 +806,67 @@ function withoutPack(row) {
   return rest;
 }
 
+// pack jsonb sütunu 64 KB ile sınırlı
+const WORLD_PACK_MAX_CHARS = 60000;
+/** Modrinth dışı dosyalar yüklenirken { done, count }, yoksa null */
+let worldUpload = null;
+
+function setWorldUpload(next) {
+  worldUpload = next;
+  emitFriendWorldsEvent(false); // yalnızca ilerleme: liste yeniden çekilmez
+}
+
 /**
- * Dünyası açılan profilin paketi: katılan arkadaş bununla aynı loader sürümünü ve Modrinth
- * içeriğini kurar. Profilsiz (vanilla sürüm) başlatmada ya da hata olursa null.
+ * Dünyası açılan profilin paketi: katılan arkadaş bununla aynı loader sürümünü, Modrinth içeriğini
+ * ve diğer dosyaları kurar. Profilsiz (vanilla sürüm) başlatmada ya da hata olursa null.
+ * → { pack, extras } — extras: yüklenmeyi bekleyen dosyalar (yoksa null)
  */
 async function worldPackFor(world) {
-  if (!world?.profileId) return null;
+  if (!world?.profileId) return { pack: null, extras: null };
   try {
     const profile = profiles.getProfile(world.profileId);
     const dir = profiles.profileDir(profile.id);
     const items = await modrinth.installedItems(dir);
-    const known = new Set(items.filter((it) => it.type === 'mod').map((it) => it.fileName));
-    const files = await fsp.readdir(path.join(dir, 'mods')).catch(() => []);
-    const unsynced = files.filter((f) => /\.jar$/i.test(f) && !known.has(f)).length;
-    return buildWorldPack(profile, items, unsynced);
+    const folders = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks' };
+    const managed = new Set(items.map((it) => `${folders[it.type]}/${it.fileName}`));
+    const extras = await worldFiles.collect(dir, managed);
+    const pending = extras.files.length > 0 || Boolean(extras.config);
+    const pack = buildWorldPack(profile, items, extras.skipped + (pending ? 0 : extras.files.length));
+    if (!pack) return { pack: null, extras: null };
+    return { pack: pending ? { ...pack, uploading: true } : pack, extras: pending ? extras : null };
   } catch {
-    return null;
+    return { pack: null, extras: null };
   }
+}
+
+/**
+ * Dosyaları arkada yükler (dünya bu sırada ilan edilmiş durumda), bitince ilanı günceller.
+ * gen değiştiyse (dünya kapandı / yeniden açıldı) sessizce bırakır.
+ */
+async function shareWorldFiles(client, row, extras, gen) {
+  const current = () => gen === announceGen;
+  const count = extras.files.length + (extras.config ? 1 : 0);
+  setWorldUpload({ done: 0, count });
+  let uploaded;
+  try {
+    uploaded = await worldFiles.upload(client, row.host_id, extras, {
+      isCurrent: current,
+      onProgress: (done, total) => current() && setWorldUpload({ done, count: total }),
+    });
+  } catch (err) {
+    console.error('[social] world files upload', err?.message);
+    uploaded = { files: [], config: null, failed: extras.files.length };
+  }
+  if (!uploaded || !current()) return;
+  const { uploading, ...base } = row.pack;
+  let pack = { ...base, unsynced: base.unsynced + uploaded.failed, files: uploaded.files, config: uploaded.config };
+  if (JSON.stringify(pack).length > WORLD_PACK_MAX_CHARS) pack = { ...base, unsynced: base.unsynced + extras.files.length };
+  await queueWorld(async () => {
+    if (!current()) return;
+    row.pack = pack; // sonraki kalp atışları da aynı satırı yazar
+    await upsertWorldRow(client, row);
+    setWorldUpload(null);
+  });
 }
 
 const cleanProfileName = (v) => {
@@ -838,6 +884,7 @@ function announceWorld(world, opts = {}) {
     heartbeat = null;
     announced = null;
     heartbeatFailures = 0;
+    worldUpload = null;
     if (!getClient() || !lanHost.isE4mcAddress(world?.address)) {
       setHostingState({ status: 'idle', error: null, userId: null, row: null });
       return;
@@ -854,13 +901,14 @@ function announceWorld(world, opts = {}) {
       return;
     }
     const c = getClient();
+    const { pack, extras } = await worldPackFor(world);
     const row = {
       host_id: session.user.id,
       address: world.address,
       mc_version: VERSION_RE.test(world.mcVersion ?? '') ? world.mcVersion : 'unknown',
       loader: WORLD_LOADERS.has(world.loader) ? world.loader : 'vanilla',
       profile_name: cleanProfileName(world.profileName),
-      pack: await worldPackFor(world),
+      pack,
     };
     if (gen !== announceGen) return;
     setHostingState({ status: 'announcing', error: null, userId: session.user.id, row });
@@ -894,6 +942,8 @@ function announceWorld(world, opts = {}) {
           }
         }, heartbeatMs);
         heartbeat.unref?.();
+        // Beklenmez: dünya kapatma ilanın arkasında yüklemeyi beklemesin
+        if (extras && worldPackColumn) shareWorldFiles(c, row, extras, gen).catch(() => {});
         return;
       }
 
@@ -914,6 +964,7 @@ function withdrawWorld() {
     clearInterval(heartbeat);
     heartbeat = null;
     heartbeatFailures = 0;
+    worldUpload = null;
     setHostingState({ status: 'idle', error: null, userId: null, row: null });
     const previous = announced;
     announced = null;
@@ -966,7 +1017,7 @@ async function listFriendWorlds() {
   const isMine = hostingState.userId === me;
   const hostingStatus = isMine ? hostingState.status : 'idle';
   const hostingError = isMine ? hostingState.error : null;
-  return { worlds, hosting: mine, hostingStatus, hostingError, realtimeConnected: worldsRealtimeConnected };
+  return { worlds, hosting: mine, hostingStatus, hostingError, upload: isMine ? worldUpload : null, realtimeConnected: worldsRealtimeConnected };
 }
 
 /**
@@ -1009,6 +1060,12 @@ async function getFriendWorld(rawHostId) {
     // Paket ilanla aynı sürüm/loader'ı anlatmıyorsa yok say
     pack: pack && pack.mcVersion === row.mc_version && pack.loader === row.loader ? pack : null,
   };
+}
+
+/** Katılan tarafta ev sahibinin Modrinth dışı dosyalarını indirir (arkadaşlık sunucuda RLS ile denetlenir) */
+async function downloadWorldFiles(hostId, pack, gameDir, opts) {
+  await requireSession();
+  return worldFiles.download(requireClient(), hostId, pack, gameDir, opts);
 }
 
 /** İlan başarısız olduğunda açık dünyayı kullanıcı isteğiyle yeniden ilan eder */
@@ -1477,6 +1534,7 @@ module.exports = {
   removeAvatar,
   listFriendWorlds,
   getFriendWorld,
+  downloadWorldFiles,
   announceWorld,
   withdrawWorld,
   retryAnnounceWorld,

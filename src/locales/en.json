@@ -650,13 +650,16 @@
       "installingLoader": "Installing {{loader}}…",
       "syncingMods": "Syncing mods {{done}}/{{count}}…",
       "launching": "Joining…",
+      "syncingFiles": "Downloading their files {{done}}/{{count}}…",
+      "uploadingFiles": "Uploading your files for friends {{done}}/{{count}}…",
+      "hostUploading": "@{{username}} is still uploading files. Try again in a minute.",
       "joinFailed": "Couldn't get this world ready. Try again.",
       "worldClosed": "This world isn't open anymore.",
       "joinInProgress": "Already getting another world ready.",
       "gameRunning": "Close Minecraft first, then join.",
       "offline": "You're offline. Check your connection and try again.",
-      "missingMods": "Couldn't install some mods ({{count}}): {{names}}.",
-      "unsyncedMods": "@{{username}} has mods Haku can't share yet (Unsynced: {{count}}). Joining may fail."
+      "missingMods": "Couldn't get some files ({{count}}): {{names}}.",
+      "unsyncedMods": "@{{username}} has files that couldn't be shared (Unsynced: {{count}}). Joining may fail."
     }
   },
   "playtime": {

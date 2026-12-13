@@ -230,6 +230,7 @@ async function prepareFriendJoin(rawHostId) {
       throw err instanceof GameError ? err : new GameError(typeof err?.code === 'string' ? err.code : 'unknown', err?.message);
     }
     const { world, pack } = found;
+    if (pack?.uploading) throw new GameError('hostUploading');
     send('friends:joinProgress', { hostId: world.hostId, kind: 'prepare' });
 
     const target = {
@@ -280,11 +281,21 @@ async function prepareFriendJoin(rawHostId) {
               progress({ profileId: profile.id, kind: 'mod', projectId: p.projectId, title: p.title, current: p.received, total: p.total, done: p.done, count: p.count }),
           });
         }
+        let extra = { missing: [] };
+        if (pack) {
+          const dir = profileDir(profile.id);
+          const folders = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks' };
+          const managed = new Set((await modrinth.installedItems(dir)).map((it) => `${folders[it.type]}/${it.fileName}`));
+          extra = await require('../social').downloadWorldFiles(world.hostId, pack, dir, {
+            managed,
+            onProgress: (done, count) => progress({ profileId: profile.id, kind: 'file', projectId: String(done), done, count }),
+          });
+        }
         return {
           ok: true,
           profile: withDir(profile),
           world: { address: world.address, username: world.username },
-          missing: sync.missing,
+          missing: [...sync.missing, ...extra.missing],
           removed: sync.removed,
           unsynced: pack?.unsynced ?? 0,
           synced: Boolean(pack),

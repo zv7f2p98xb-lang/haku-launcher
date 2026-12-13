@@ -14,6 +14,7 @@ export function useFriendWorlds(signedIn, active) {
   const [hostingError, setHostingError] = useState(null);
   const [realtimeConnected, setRealtimeConnected] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const [upload, setUpload] = useState(null); // kendi dosyaların yükleniyorsa { done, count }
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   const busy = useRef(false);
@@ -36,6 +37,7 @@ export function useFriendWorlds(signedIn, active) {
       setHosting(res?.hosting ?? null);
       setHostingStatus(res?.hostingStatus ?? (res?.hosting ? 'hosted' : 'idle'));
       setHostingError(res?.hostingError ?? null);
+      setUpload(res?.upload ?? null);
       if (typeof res?.realtimeConnected === 'boolean') setRealtimeConnected(res.realtimeConnected);
     } finally {
       busy.current = false;
@@ -64,6 +66,7 @@ export function useFriendWorlds(signedIn, active) {
     if (!signedIn || !api()?.onFriendWorldsChanged) return undefined;
     return api().onFriendWorldsChanged((ev) => {
       if (typeof ev?.realtimeConnected === 'boolean') setRealtimeConnected(ev.realtimeConnected);
+      if (ev && 'upload' in ev) setUpload(ev.upload ?? null);
       if (ev?.changed) refresh();
     });
   }, [signedIn, refresh]);
@@ -77,6 +80,7 @@ export function useFriendWorlds(signedIn, active) {
       setHostingError(null);
       setRealtimeConnected(false);
       setRetrying(false);
+      setUpload(null);
       setError(null);
       return undefined;
     }
@@ -94,5 +98,5 @@ export function useFriendWorlds(signedIn, active) {
     return () => clearInterval(timer);
   }, [signedIn, active, realtimeConnected, refresh]);
 
-  return { worlds, hosting, hostingStatus, hostingError, realtimeConnected, retrying, retryAnnounce, error, loading, refresh };
+  return { worlds, hosting, hostingStatus, hostingError, realtimeConnected, retrying, retryAnnounce, upload, error, loading, refresh };
 }

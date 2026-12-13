@@ -264,6 +264,11 @@ function FriendWorlds({ signedIn, state, activeProfile, disabled, onJoin }) {
           )}
         </div>
       )}
+      {state.upload && (
+        <p role="status" className="mt-2 px-2 text-[10px] leading-relaxed text-zinc-400 tabular-nums">
+          {t('quickJoin.friends.uploadingFiles', { done: Math.min(state.upload.done + 1, state.upload.count), count: state.upload.count })}
+        </p>
+      )}
       {state.hostingStatus === 'announcing' && (
         <p className="mb-2 flex items-center gap-1.5 rounded-lg bg-cyan-400/10 px-2 py-1.5 text-[11px] font-semibold text-cyan-200">
           <Loader2 className="size-3.5 shrink-0 animate-spin" />
@@ -306,6 +311,8 @@ function FriendWorldCard({ world, disabled, joining, busy, progress, errorCode, 
     if (progress?.kind === 'loader') text = t('quickJoin.friends.installingLoader', { loader });
     else if (progress?.kind === 'mod' && progress.count) {
       text = t('quickJoin.friends.syncingMods', { done: Math.min((progress.done ?? 0) + 1, progress.count), count: progress.count });
+    } else if (progress?.kind === 'file' && progress.count) {
+      text = t('quickJoin.friends.syncingFiles', { done: Math.min((progress.done ?? 0) + 1, progress.count), count: progress.count });
     } else if (progress?.kind === 'launch') text = t('quickJoin.friends.launching');
     status = (
       <span className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-cyan-300">
@@ -347,6 +354,7 @@ function FriendWorldCard({ world, disabled, joining, busy, progress, errorCode, 
 
 function joinErrorText(t, code, world, loader) {
   if (code === 'noLoaderForVersion') return t('quickJoin.friends.noLoaderForVersion', { loader, version: world.mcVersion });
+  if (code === 'hostUploading') return t('quickJoin.friends.hostUploading', { username: world.username });
   if (code === 'worldClosed') return t('quickJoin.friends.worldClosed');
   if (code === 'joinInProgress') return t('quickJoin.friends.joinInProgress');
   if (code === 'profileRunning' || code === 'busy') return t('quickJoin.friends.gameRunning');

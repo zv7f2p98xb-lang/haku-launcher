@@ -1,6 +1,7 @@
 const { GameError, isValidVersionId } = require('./versions');
 const { LOADERS, isLoaderVersion } = require('./profiles');
 const { CONTENT_TYPES } = require('./modrinth');
+const worldFiles = require('./world-files');
 
 /**
  * Arkadaşa mesajla gönderilen mod paketi: dosya değil, Modrinth kimliklerinden oluşan küçük bir liste.
@@ -102,7 +103,15 @@ const clampCount = (n) => (Number.isInteger(n) && n > 0 ? Math.min(n, 9999) : 0)
 /** Sunucudan (başka kullanıcıdan) gelen dünya paketini doğrular */
 function sanitizeWorldPack(raw) {
   const pack = sanitizeSharePack(raw, { allowEmpty: true });
-  return pack ? { ...pack, unsynced: clampCount(raw.unsynced) } : null;
+  if (!pack) return null;
+  // files / config: Modrinth'te olmayan dosyalar (Storage'da); uploading: ev sahibi hâlâ yüklüyor
+  return {
+    ...pack,
+    unsynced: clampCount(raw.unsynced),
+    files: worldFiles.sanitizeFiles(raw.files),
+    config: worldFiles.sanitizeConfigRef(raw.config),
+    uploading: raw.uploading === true,
+  };
 }
 
 module.exports = { sanitizeSharePack, buildSharePack, buildWorldPack, sanitizeWorldPack, isModrinthId, MAX_ITEMS };
