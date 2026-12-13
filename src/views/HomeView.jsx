@@ -39,6 +39,7 @@ export default function HomeView({
   servers,
   onJoinServer,
   onJoinFriend,
+  offlineAccount,
   socialSignedIn,
   crash,
   onDismissAlert,
@@ -74,6 +75,7 @@ export default function HomeView({
         profiles={profiles}
         activeProfile={activeProfile}
         onJoinFriend={onJoinFriend}
+        offlineAccount={offlineAccount}
         gameBusy={busy}
         disabled={busy || (!version && !activeProfile)}
         targetLabel={

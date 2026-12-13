@@ -388,7 +388,7 @@ async function registerKnownFiles(profile, files) {
  * @param {{ mcVersion: string, loader: string, gameDir: string }} profile
  * @param {{ projectId: string, versionId: string, type: string, title: string, dependency: boolean, requiredBy: string[] }[]} items doğrulanmış
  */
-async function installExactVersions(profile, items, { onProgress } = {}) {
+async function installExactVersions(profile, items, { onProgress, signal } = {}) {
   const versionMap = new Map();
   const projectMap = new Map();
   for (let i = 0; i < items.length; i += 100) {
@@ -408,7 +408,8 @@ async function installExactVersions(profile, items, { onProgress } = {}) {
     const queue = [...items];
 
     const worker = async () => {
-      while (queue.length) {
+      // İptalde yeni indirme başlamaz; bitenler yine kayda yazılır
+      while (queue.length && !signal?.aborted) {
         const item = queue.shift();
         const version = versionMap.get(item.versionId);
         const project = projectMap.get(item.projectId);
@@ -434,6 +435,7 @@ async function installExactVersions(profile, items, { onProgress } = {}) {
             sha512: file.hashes?.sha512,
             size: file.size,
             maxBytes: 1024 ** 3,
+            signal,
             onProgress: (received, total) => onProgress?.({ projectId: project.id, title: project.title, received, total, done, count: items.length }),
           });
         } catch {
@@ -468,7 +470,7 @@ async function installExactVersions(profile, items, { onProgress } = {}) {
  * listede olmayanlar ve sürümü farklı olanlar kaldırılır, eksikler tam sürümüyle kurulur.
  * Elle eklenmiş (kayıtsız) dosyalara dokunulmaz.
  */
-async function syncExactVersions(profile, items, { onProgress } = {}) {
+async function syncExactVersions(profile, items, { onProgress, signal } = {}) {
   const want = new Map(items.map((it) => [it.projectId, it]));
   const { removed, toInstall } = await withProfileLock(profile.gameDir, async () => {
     const manifest = await readManifest(profile.gameDir);
@@ -495,7 +497,7 @@ async function syncExactVersions(profile, items, { onProgress } = {}) {
     await writeManifest(profile.gameDir, manifest);
     return { removed: gone, toInstall: items.filter((it) => !manifest.items[it.projectId]) };
   });
-  const result = toInstall.length ? await installExactVersions(profile, toInstall, { onProgress }) : { installed: [], missing: [] };
+  const result = toInstall.length ? await installExactVersions(profile, toInstall, { onProgress, signal }) : { installed: [], missing: [] };
   return { ok: true, installed: result.installed, missing: result.missing, removed, upToDate: items.length - toInstall.length };
 }
 

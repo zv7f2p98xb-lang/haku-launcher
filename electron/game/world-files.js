@@ -199,7 +199,7 @@ async function applyConfig(gameDir, buffer) {
  * silinir; kullanıcının kendi eklediklerine dokunulmaz. Config yalnızca ev sahibininki değişince yazılır.
  * @returns {Promise<{ downloaded: number, removed: number, missing: string[] }>}
  */
-async function download(client, hostId, pack, gameDir, { onProgress, managed = new Set() } = {}) {
+async function download(client, hostId, pack, gameDir, { onProgress, managed = new Set(), signal } = {}) {
   const bucket = client.storage.from(BUCKET);
   const files = sanitizeFiles(pack?.files);
   const config = sanitizeConfigRef(pack?.config);
@@ -216,6 +216,7 @@ async function download(client, hostId, pack, gameDir, { onProgress, managed = n
 
   const have = [];
   for (const [i, f] of files.entries()) {
+    if (signal?.aborted) break;
     onProgress?.(i, files.length);
     const dest = safeJoin(gameDir, f.path);
     const local = await fsp.readFile(dest).catch(() => null);
@@ -233,7 +234,11 @@ async function download(client, hostId, pack, gameDir, { onProgress, managed = n
   }
 
   let applied = state.config;
-  if (config && config.sha1 !== state.config) {
+  // İptal: henüz sıra gelmeyen eski dosyalar kayıtta kalsın ki sonra da yönetilebilsin
+  if (signal?.aborted) {
+    const done = new Set(have.map((f) => f.path.toLowerCase()));
+    have.push(...state.files.filter((f) => wanted.has(f.path.toLowerCase()) && !done.has(f.path.toLowerCase())));
+  } else if (config && config.sha1 !== state.config) {
     try {
       await applyConfig(gameDir, await fetchBlob(bucket, hostId, config));
       applied = config.sha1;

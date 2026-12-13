@@ -212,27 +212,90 @@ let friendJoinRunning = false;
 
 const sameTarget = (p, t) => p.mcVersion === t.mcVersion && p.loader === t.loader && (t.loader === 'vanilla' || p.loaderVersion === t.loaderVersion);
 
+/** Ev sahibi dosyalarını yüklerken beklenen süre */
+const UPLOAD_POLL_MS = 3000;
+const UPLOAD_WAIT_MS = 10 * 60 * 1000;
+/** Süren katılmanın iptal denetleyicisi */
+let friendJoinAbort = null;
+
+const throwIfCancelled = (signal) => {
+  if (signal.aborted) throw new GameError('joinCancelled');
+};
+
+const sleep = (ms, signal) =>
+  new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener('abort', done);
+  });
+
+async function fetchFriendWorld(hostId) {
+  try {
+    // Döngüsel bağımlılık olmasın diye burada yüklenir (sosyal modül game/ modüllerini kullanıyor)
+    return await require('../social').getFriendWorld(hostId);
+  } catch (err) {
+    throw err instanceof GameError ? err : new GameError(typeof err?.code === 'string' ? err.code : 'unknown', err?.message);
+  }
+}
+
+/** Paketin kurulumu belirleyen kısmı: değiştiyse yeniden eşitlemek gerekir */
+const packSignature = (pack) =>
+  pack ? JSON.stringify([pack.items.map((it) => it.versionId).sort(), (pack.files ?? []).map((f) => `${f.path}:${f.sha1}`).sort(), pack.config?.sha1 ?? null]) : '';
+
+/** Profilin Modrinth içeriğini ve diğer dosyalarını pakete eşitler → { missing, removed } */
+async function syncFriendPack(profile, hostId, pack, signal) {
+  if (!pack) return { missing: [], removed: [] };
+  const sync = await modrinth.syncExactVersions(withDir(profile), pack.items, {
+    signal,
+    onProgress: (p) => progress({ profileId: profile.id, kind: 'mod', projectId: p.projectId, title: p.title, current: p.received, total: p.total, done: p.done, count: p.count }),
+  });
+  throwIfCancelled(signal);
+  const dir = profileDir(profile.id);
+  const folders = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks' };
+  const managed = new Set((await modrinth.installedItems(dir)).map((it) => `${folders[it.type]}/${it.fileName}`));
+  const extra = await require('../social').downloadWorldFiles(hostId, pack, dir, {
+    managed,
+    signal,
+    onProgress: (done, count) => progress({ profileId: profile.id, kind: 'file', projectId: String(done), done, count }),
+  });
+  throwIfCancelled(signal);
+  return { missing: [...sync.missing, ...extra.missing], removed: sync.removed };
+}
+
+function cancelFriendJoin() {
+  friendJoinAbort?.abort();
+  return { ok: true };
+}
+
 /**
  * Arkadaşa özel profili (source.type 'friend') ev sahibinin profiline eşitler: aynı Minecraft ve
- * loader sürümü, aynı Modrinth içeriği. Profil yoksa oluşturulur. Başlatma renderer'daki
+ * loader sürümü, aynı Modrinth içeriği ve dosyalar. Profil yoksa oluşturulur. Ev sahibi hâlâ
+ * yüklüyorsa beklenir; cancelFriendJoin() ile bırakılır. Başlatma renderer'daki
  * playProfile(profileId, { friendWorld }) ile yapılır.
  * → { ok, profile, world: { address, username }, missing, removed, unsynced, synced }
  */
 async function prepareFriendJoin(rawHostId) {
   if (friendJoinRunning) throw new GameError('joinInProgress');
   friendJoinRunning = true;
+  friendJoinAbort = new AbortController();
+  const { signal } = friendJoinAbort;
   try {
-    let found;
-    try {
-      // Döngüsel bağımlılık olmasın diye burada yüklenir (sosyal modül game/ modüllerini kullanıyor)
-      found = await require('../social').getFriendWorld(rawHostId);
-    } catch (err) {
-      throw err instanceof GameError ? err : new GameError(typeof err?.code === 'string' ? err.code : 'unknown', err?.message);
+    let { world, pack } = await fetchFriendWorld(rawHostId);
+    const deadline = Date.now() + UPLOAD_WAIT_MS;
+    while (pack?.uploading) {
+      throwIfCancelled(signal);
+      if (Date.now() > deadline) throw new GameError('hostUploading');
+      send('friends:joinProgress', { hostId: world.hostId, kind: 'waiting' });
+      await sleep(UPLOAD_POLL_MS, signal);
+      throwIfCancelled(signal);
+      ({ world, pack } = await fetchFriendWorld(rawHostId));
     }
-    const { world, pack } = found;
-    if (pack?.uploading) throw new GameError('hostUploading');
+    throwIfCancelled(signal);
     send('friends:joinProgress', { hostId: world.hostId, kind: 'prepare' });
-
     const target = {
       mcVersion: pack?.mcVersion ?? world.mcVersion,
       loader: pack?.loader ?? world.loader,
@@ -269,33 +332,46 @@ async function prepareFriendJoin(rawHostId) {
             // Ev sahibi sürüm ya da loader değiştirmiş: profili aynı yere taşı
             profile = await setupLoader(updateProfile(record.id, { ...target, versionId: null }));
           }
+          throwIfCancelled(signal);
         } catch (err) {
           if (isNew) await rollback(record.id);
-          throw err;
+          throw signal.aborted ? new GameError('joinCancelled') : err;
         }
 
-        let sync = { installed: [], missing: [], removed: [] };
-        if (pack) {
-          sync = await modrinth.syncExactVersions(withDir(profile), pack.items, {
-            onProgress: (p) =>
-              progress({ profileId: profile.id, kind: 'mod', projectId: p.projectId, title: p.title, current: p.received, total: p.total, done: p.done, count: p.count }),
-          });
-        }
-        let extra = { missing: [] };
-        if (pack) {
-          const dir = profileDir(profile.id);
-          const folders = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks' };
-          const managed = new Set((await modrinth.installedItems(dir)).map((it) => `${folders[it.type]}/${it.fileName}`));
-          extra = await require('../social').downloadWorldFiles(world.hostId, pack, dir, {
-            managed,
-            onProgress: (done, count) => progress({ profileId: profile.id, kind: 'file', projectId: String(done), done, count }),
-          });
+        let sync;
+        let address = world.address;
+        try {
+          sync = await syncFriendPack(profile, world.hostId, pack, signal);
+          // İndirme uzun sürmüş olabilir: dünya hâlâ açık mı, adres ya da paket değişti mi?
+          let latest = null;
+          try {
+            latest = await fetchFriendWorld(world.hostId);
+          } catch (err) {
+            if (err.code === 'worldClosed') throw err; // geçici ağ hatasında eldeki adresle devam
+          }
+          throwIfCancelled(signal);
+          if (latest) {
+            const next = latest.pack;
+            const moved =
+              latest.world.mcVersion !== world.mcVersion ||
+              latest.world.loader !== world.loader ||
+              (next?.loaderVersion && target.loaderVersion && next.loaderVersion !== target.loaderVersion);
+            if (moved) throw new GameError('worldChanged');
+            address = latest.world.address;
+            if (next && !next.uploading && packSignature(next) !== packSignature(pack)) {
+              pack = next;
+              sync = await syncFriendPack(profile, world.hostId, pack, signal);
+            }
+          }
+        } catch (err) {
+          if (signal.aborted && isNew) await rollback(record.id);
+          throw signal.aborted ? new GameError('joinCancelled') : err;
         }
         return {
           ok: true,
           profile: withDir(profile),
-          world: { address: world.address, username: world.username },
-          missing: [...sync.missing, ...extra.missing],
+          world: { address, username: world.username },
+          missing: sync.missing,
           removed: sync.removed,
           unsynced: pack?.unsynced ?? 0,
           synced: Boolean(pack),
@@ -306,6 +382,7 @@ async function prepareFriendJoin(rawHostId) {
     }
   } finally {
     friendJoinRunning = false;
+    friendJoinAbort = null;
   }
 }
 
@@ -367,6 +444,7 @@ function registerContentIpc(trustedWindow, windowGetter) {
   ipcMain.handle('profiles:sharePack', guard((id) => sharePack(profileArg(id))));
   ipcMain.handle('profiles:installShared', guard(installSharedPack));
   ipcMain.handle('profiles:prepareFriendJoin', guard(prepareFriendJoin));
+  ipcMain.handle('profiles:cancelFriendJoin', guard(async () => cancelFriendJoin()));
 
   // --- Loader sürümleri ---
   ipcMain.handle(
@@ -423,4 +501,4 @@ function registerContentIpc(trustedWindow, windowGetter) {
   );
 }
 
-module.exports = { registerContentIpc, createProfile, importModpack, inspectModpack, sharePack, installSharedPack, prepareFriendJoin };
+module.exports = { registerContentIpc, createProfile, importModpack, inspectModpack, sharePack, installSharedPack, prepareFriendJoin, cancelFriendJoin };

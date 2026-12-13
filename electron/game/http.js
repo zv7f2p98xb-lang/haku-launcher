@@ -106,7 +106,8 @@ async function fileMatches(file, { sha1, sha512, size } = {}) {
  * Aynı içerik zaten diskteyse indirmeyi atlar.
  * @returns {Promise<{ skipped: boolean }>}
  */
-async function downloadFile(url, dest, { sha1, sha256, sha512, size, hosts, onProgress, maxBytes = 1024 ** 3 } = {}) {
+async function downloadFile(url, dest, { sha1, sha256, sha512, size, hosts, onProgress, maxBytes = 1024 ** 3, signal } = {}) {
+  signal?.throwIfAborted();
   if ((sha1 || sha512) && (await fileMatches(dest, { sha1, sha512, size }))) return { skipped: true };
 
   const res = await request(url, { hosts, timeout: 60000 });
@@ -131,7 +132,7 @@ async function downloadFile(url, dest, { sha1, sha256, sha512, size, hosts, onPr
   });
 
   try {
-    await pipeline(body, fs.createWriteStream(tmp));
+    await pipeline(body, fs.createWriteStream(tmp), { signal });
     if (sha1 && h1.digest('hex') !== sha1.toLowerCase()) throw new GameError('corruptDownload', `Hash mismatch: ${url}`);
     if (sha512 && h512.digest('hex') !== sha512.toLowerCase()) throw new GameError('corruptDownload', `Hash mismatch: ${url}`);
     if (sha256 && h256.digest('hex') !== sha256.toLowerCase()) throw new GameError('corruptDownload', `Hash mismatch: ${url}`);

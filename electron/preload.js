@@ -108,7 +108,8 @@ contextBridge.exposeInMainWorld('haku', {
     sharePack: (id) => ipcRenderer.invoke('profiles:sharePack', id),
     /** Arkadaşın açık dünyası için profili hazırla (sürüm, loader, modlar) → { ok, profile, world, missing, unsynced, synced } */
     prepareFriendJoin: (hostId) => ipcRenderer.invoke('profiles:prepareFriendJoin', hostId),
-    /** { hostId, kind: prepare|loader|mod, current?, total?, done?, count?, title? } */
+    cancelFriendJoin: () => ipcRenderer.invoke('profiles:cancelFriendJoin'),
+    /** { hostId, kind: waiting|prepare|loader|mod|file, current?, total?, done?, count?, title? } */
     onFriendJoinProgress: subscribe('friends:joinProgress'),
     /** Arkadaştan gelen paketi yeni profile kurar → { ok, profile, installed, missing } */
     installShared: (pack, from) => ipcRenderer.invoke('profiles:installShared', pack, from),

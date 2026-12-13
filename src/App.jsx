@@ -258,6 +258,7 @@ export default function App() {
                   activeProfile ? playProfile(activeProfile.id, { serverId: server.id }) : play(version, { serverId: server.id })
                 }
                 socialSignedIn={socialSignedIn}
+                offlineAccount={accounts.loaded && accounts.active === 'offline'}
                 onJoinFriend={async (world, onStage) => {
                   // Tek tık: arkadaşa özel profil ev sahibinin sürüm/loader/modlarına eşitlenir, sonra dünyaya bağlanılır
                   const api = window.haku?.profiles;

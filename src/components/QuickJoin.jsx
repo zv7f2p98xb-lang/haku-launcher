@@ -21,13 +21,19 @@ export function profileForWorld(profiles, world, activeProfile) {
  * Ana sayfanın sağ üstünde açılır "Hızlı Sunucu Girişi" paneli.
  * Karta tıklamak oyunu seçili sürüm/profille başlatıp doğrudan o sunucuya bağlar.
  */
-export default function QuickJoin({ servers, onJoin, disabled, targetLabel, signedIn, profiles = [], activeProfile, onJoinFriend, gameBusy }) {
+export default function QuickJoin({ servers, onJoin, disabled, targetLabel, signedIn, profiles = [], activeProfile, onJoinFriend, gameBusy, offlineAccount }) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const panelRef = useRef(null);
   const { pingAll } = servers;
   const friendWorlds = useFriendWorlds(signedIn, open);
+  const friendJoin = useFriendJoin(async (world, onStage) => {
+    const res = await onJoinFriend?.(world, onStage);
+    // Eksik mod uyarısı varsa panel açık kalsın ki görülsün (oyun yine de açılır)
+    if (res?.ok && !res.missing?.length && !(res.unsynced > 0)) setOpen(false);
+    return res;
+  });
 
   // Panel açılınca sunucuların durumunu sorgula
   useEffect(() => {
@@ -129,12 +135,8 @@ export default function QuickJoin({ servers, onJoin, disabled, targetLabel, sign
             profiles={profiles}
             activeProfile={activeProfile}
             disabled={gameBusy}
-            onJoin={async (world, onStage) => {
-              const res = await onJoinFriend?.(world, onStage);
-              // Eksik mod uyarısı varsa panel açık kalsın ki görülsün (oyun yine de açılır)
-              if (res?.ok && !res.missing?.length && !(res.unsynced > 0)) setOpen(false);
-              return res;
-            }}
+            join={friendJoin}
+            offlineAccount={offlineAccount}
           />
         </div>
       )}
@@ -142,17 +144,15 @@ export default function QuickJoin({ servers, onJoin, disabled, targetLabel, sign
   );
 }
 
-function FriendWorlds({ signedIn, state, activeProfile, disabled, onJoin }) {
+/** Katılma durumu: panel kapanıp açılınca ilerleme ve iptal kaybolmasın diye QuickJoin'de tutulur */
+function useFriendJoin(onJoin) {
   const { t } = useLanguage();
-  const [copied, setCopied] = useState(false);
   const [joiningHostId, setJoiningHostId] = useState(null);
   const [joinProgress, setJoinProgress] = useState(null);
   const [joinResult, setJoinResult] = useState(null); // { hostId, error? , notice? }
-  const copyTimer = useRef(null);
+  const [cancelling, setCancelling] = useState(false);
 
-  useEffect(() => () => clearTimeout(copyTimer.current), []);
-
-  // Hazırlık ilerlemesi (loader kurulumu, mod indirme) yalnızca katılınan arkadaşın kartında
+  // Hazırlık ilerlemesi (bekleme, loader kurulumu, indirmeler) yalnızca katılınan arkadaşın kartında
   useEffect(() => {
     if (!joiningHostId) return undefined;
     return window.haku?.profiles?.onFriendJoinProgress?.((p) => {
@@ -164,22 +164,40 @@ function FriendWorlds({ signedIn, state, activeProfile, disabled, onJoin }) {
     setJoiningHostId(world.hostId);
     setJoinProgress(null);
     setJoinResult(null);
+    setCancelling(false);
     try {
       const res = await onJoin(world, (p) => setJoinProgress(p));
-      if (res?.error) setJoinResult({ hostId: world.hostId, error: res.error });
-      else {
+      if (res?.error) {
+        if (res.error !== 'joinCancelled') setJoinResult({ hostId: world.hostId, error: res.error });
+      } else {
         const missing = Array.isArray(res?.missing) ? res.missing : [];
         const parts = [];
         if (missing.length) parts.push(t('quickJoin.friends.missingMods', { count: missing.length, names: missing.slice(0, 3).join(', ') }));
         if (res?.unsynced > 0) parts.push(t('quickJoin.friends.unsyncedMods', { username: world.username, count: res.unsynced }));
         if (parts.length) setJoinResult({ hostId: world.hostId, notice: parts.join(' ') });
       }
-      return res;
     } finally {
       setJoiningHostId(null);
       setJoinProgress(null);
+      setCancelling(false);
     }
   };
+
+  const cancelJoin = () => {
+    setCancelling(true);
+    window.haku?.profiles?.cancelFriendJoin?.();
+  };
+
+  return { joiningHostId, joinProgress, joinResult, cancelling, handleJoin, cancelJoin };
+}
+
+function FriendWorlds({ signedIn, state, activeProfile, disabled, join, offlineAccount }) {
+  const { t } = useLanguage();
+  const [copied, setCopied] = useState(false);
+  const { joiningHostId, joinProgress, joinResult, cancelling, handleJoin, cancelJoin } = join;
+  const copyTimer = useRef(null);
+
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
 
   const copyAddress = () => {
     const addr = state.hosting?.address;
@@ -219,6 +237,9 @@ function FriendWorlds({ signedIn, state, activeProfile, disabled, onJoin }) {
             errorCode={joinResult?.hostId === world.hostId ? joinResult.error : null}
             notice={joinResult?.hostId === world.hostId ? joinResult.notice : null}
             onJoin={handleJoin}
+            onCancel={cancelJoin}
+            cancelling={cancelling}
+            offlineAccount={offlineAccount}
           />
         ))}
       </ul>
@@ -301,7 +322,7 @@ function FriendWorlds({ signedIn, state, activeProfile, disabled, onJoin }) {
   );
 }
 
-function FriendWorldCard({ world, disabled, joining, busy, progress, errorCode, notice, onJoin }) {
+function FriendWorldCard({ world, disabled, joining, busy, progress, errorCode, notice, onJoin, onCancel, cancelling, offlineAccount }) {
   const { t } = useLanguage();
   const loader = LOADER_NAMES[world.loader] ?? world.loader;
   const canJoin = !disabled && !busy;
@@ -313,7 +334,9 @@ function FriendWorldCard({ world, disabled, joining, busy, progress, errorCode, 
       text = t('quickJoin.friends.syncingMods', { done: Math.min((progress.done ?? 0) + 1, progress.count), count: progress.count });
     } else if (progress?.kind === 'file' && progress.count) {
       text = t('quickJoin.friends.syncingFiles', { done: Math.min((progress.done ?? 0) + 1, progress.count), count: progress.count });
-    } else if (progress?.kind === 'launch') text = t('quickJoin.friends.launching');
+    } else if (progress?.kind === 'waiting') text = t('quickJoin.friends.waitingUpload', { username: world.username });
+    else if (progress?.kind === 'launch') text = t('quickJoin.friends.launching');
+    if (cancelling) text = t('quickJoin.friends.cancelling');
     status = (
       <span className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-cyan-300">
         <Loader2 className="size-3 shrink-0 animate-spin" />
@@ -344,10 +367,22 @@ function FriendWorldCard({ world, disabled, joining, busy, progress, errorCode, 
             {world.mcVersion} · {loader}
           </span>
           {status}
+          {offlineAccount && !joining && <span className="mt-0.5 block text-[11px] leading-snug text-amber-200/90">{t('quickJoin.friends.offlineAccount')}</span>}
           {errorCode && <span className="mt-0.5 block text-[11px] text-red-300">{joinErrorText(t, errorCode, world, loader)}</span>}
           {notice && <span className="mt-0.5 block text-[11px] leading-snug text-amber-200">{notice}</span>}
         </span>
       </button>
+      {joining && progress?.kind !== 'launch' && (
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={cancelling}
+          className="mt-1 flex w-full items-center justify-center gap-1 rounded-lg border border-white/10 py-1 text-[11px] font-semibold text-zinc-400 transition-colors hover:border-red-400/40 hover:text-red-300 disabled:opacity-50"
+        >
+          <X className="size-3" />
+          {t('quickJoin.friends.cancel')}
+        </button>
+      )}
     </li>
   );
 }
@@ -355,6 +390,7 @@ function FriendWorldCard({ world, disabled, joining, busy, progress, errorCode, 
 function joinErrorText(t, code, world, loader) {
   if (code === 'noLoaderForVersion') return t('quickJoin.friends.noLoaderForVersion', { loader, version: world.mcVersion });
   if (code === 'hostUploading') return t('quickJoin.friends.hostUploading', { username: world.username });
+  if (code === 'worldChanged') return t('quickJoin.friends.worldChanged');
   if (code === 'worldClosed') return t('quickJoin.friends.worldClosed');
   if (code === 'joinInProgress') return t('quickJoin.friends.joinInProgress');
   if (code === 'profileRunning' || code === 'busy') return t('quickJoin.friends.gameRunning');
