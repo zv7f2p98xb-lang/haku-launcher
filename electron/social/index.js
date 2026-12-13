@@ -1,11 +1,13 @@
 const { app, dialog, ipcMain, nativeImage } = require('electron');
 const crypto = require('node:crypto');
 const fsp = require('node:fs/promises');
+const path = require('node:path');
 
 const { getClient, currentSession, resetRestore, isNetworkError } = require('./client');
 const { getConfig } = require('./config');
 const sessionStore = require('./session-store');
-const { sanitizeSharePack } = require('../game/share-pack');
+const { sanitizeSharePack, buildWorldPack, sanitizeWorldPack } = require('../game/share-pack');
+const modrinth = require('../game/modrinth');
 const lanHost = require('../game/lan-host');
 const activity = require('../game/activity');
 const store = require('../settings-store');
@@ -66,6 +68,7 @@ const MESSAGES = {
   avatarExpired: 'That photo is no longer available. Choose it again.',
   messagesNotSetUp: "Messaging isn't set up on the server yet.",
   worldsNotSetUp: "Friend worlds aren't set up on the server yet.",
+  worldClosed: "This world isn't open anymore.",
   notFriends: 'You can only message your friends.',
   emptyMessage: 'Write a message first.',
   messageTooLong: `Messages can be up to ${MESSAGE_MAX} characters.`,
@@ -777,13 +780,46 @@ function mapWorldError(err) {
 const worldErrorCode = (err) => mapWorldError(err).code;
 const isRetryableWorldError = (code) => code !== 'worldsNotSetUp' && code !== 'unauthorized' && code !== 'sessionExpired';
 
+// Sunucuda friend_worlds.pack sütunu yoksa (eski SQL) paket gönderilmez; dünya yine ilan edilir
+let worldPackColumn = true;
+const isMissingColumn = (error) => error?.code === 'PGRST204' || error?.code === MISSING_COLUMN || /'pack' column/i.test(String(error?.message ?? ''));
+
 async function upsertWorldRow(client, row) {
   try {
-    const { error } = await client.from('friend_worlds').upsert(row, { onConflict: 'host_id' });
+    const payload = worldPackColumn ? row : withoutPack(row);
+    let { error } = await client.from('friend_worlds').upsert(payload, { onConflict: 'host_id' });
+    if (error && worldPackColumn && isMissingColumn(error)) {
+      worldPackColumn = false;
+      ({ error } = await client.from('friend_worlds').upsert(withoutPack(row), { onConflict: 'host_id' }));
+    }
     if (error) return { ok: false, code: worldErrorCode(error) };
     return { ok: true };
   } catch (err) {
     return { ok: false, code: worldErrorCode(err) };
+  }
+}
+
+function withoutPack(row) {
+  const { pack, ...rest } = row;
+  return rest;
+}
+
+/**
+ * Dünyası açılan profilin paketi: katılan arkadaş bununla aynı loader sürümünü ve Modrinth
+ * içeriğini kurar. Profilsiz (vanilla sürüm) başlatmada ya da hata olursa null.
+ */
+async function worldPackFor(world) {
+  if (!world?.profileId) return null;
+  try {
+    const profile = profiles.getProfile(world.profileId);
+    const dir = profiles.profileDir(profile.id);
+    const items = await modrinth.installedItems(dir);
+    const known = new Set(items.filter((it) => it.type === 'mod').map((it) => it.fileName));
+    const files = await fsp.readdir(path.join(dir, 'mods')).catch(() => []);
+    const unsynced = files.filter((f) => /\.jar$/i.test(f) && !known.has(f)).length;
+    return buildWorldPack(profile, items, unsynced);
+  } catch {
+    return null;
   }
 }
 
@@ -824,7 +860,9 @@ function announceWorld(world, opts = {}) {
       mc_version: VERSION_RE.test(world.mcVersion ?? '') ? world.mcVersion : 'unknown',
       loader: WORLD_LOADERS.has(world.loader) ? world.loader : 'vanilla',
       profile_name: cleanProfileName(world.profileName),
+      pack: await worldPackFor(world),
     };
+    if (gen !== announceGen) return;
     setHostingState({ status: 'announcing', error: null, userId: session.user.id, row });
 
     const delays = Array.isArray(opts.retryDelays) ? opts.retryDelays : WORLD_RETRY_DELAYS_MS;
@@ -929,6 +967,48 @@ async function listFriendWorlds() {
   const hostingStatus = isMine ? hostingState.status : 'idle';
   const hostingError = isMine ? hostingState.error : null;
   return { worlds, hosting: mine, hostingStatus, hostingError, realtimeConnected: worldsRealtimeConnected };
+}
+
+/**
+ * Tek tıkla katılma için tek bir arkadaşın açık dünyası ve paketi.
+ * → { world: { hostId, username, address, mcVersion, loader, profileName }, pack | null }
+ * Görünürlük sunucudaki RLS ile sınırlı: yalnızca kabul edilmiş arkadaşların ilanı okunabilir.
+ */
+async function getFriendWorld(rawHostId) {
+  const hostId = typeof rawHostId === 'string' && UUID_RE.test(rawHostId) ? rawHostId.toLowerCase() : fail('invalidInput');
+  const session = await requireSession();
+  if (hostId === session.user.id) fail('invalidInput');
+  const c = requireClient();
+  const base = 'host_id, address, mc_version, loader, profile_name, updated_at';
+  let { data, error } = await c.from('friend_worlds').select(worldPackColumn ? `${base}, pack` : base).eq('host_id', hostId).maybeSingle();
+  if (error && worldPackColumn && isMissingColumn(error)) {
+    worldPackColumn = false;
+    ({ data, error } = await c.from('friend_worlds').select(base).eq('host_id', hostId).maybeSingle());
+  }
+  if (error) throw mapWorldError(error);
+  const row = data;
+  const valid =
+    row &&
+    lanHost.isE4mcAddress(row.address) &&
+    VERSION_RE.test(row.mc_version) &&
+    WORLD_LOADERS.has(row.loader) &&
+    Date.now() - Date.parse(row.updated_at) < WORLD_TTL_MS;
+  if (!valid) fail('worldClosed');
+  const [user] = await fetchUsers((q) => q.eq('id', hostId));
+  if (!user?.username) fail('worldClosed');
+  const pack = row.pack ? sanitizeWorldPack(row.pack) : null;
+  return {
+    world: {
+      hostId,
+      username: user.username,
+      address: row.address,
+      mcVersion: row.mc_version,
+      loader: row.loader,
+      profileName: cleanProfileName(row.profile_name),
+    },
+    // Paket ilanla aynı sürüm/loader'ı anlatmıyorsa yok say
+    pack: pack && pack.mcVersion === row.mc_version && pack.loader === row.loader ? pack : null,
+  };
 }
 
 /** İlan başarısız olduğunda açık dünyayı kullanıcı isteğiyle yeniden ilan eder */
@@ -1396,6 +1476,7 @@ module.exports = {
   discardAvatar,
   removeAvatar,
   listFriendWorlds,
+  getFriendWorld,
   announceWorld,
   withdrawWorld,
   retryAnnounceWorld,

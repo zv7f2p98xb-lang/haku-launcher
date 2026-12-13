@@ -17,7 +17,10 @@ const MAX_PROFILES = 200;
  *   id: string, name: string, mcVersion: string,
  *   loader: 'vanilla'|'fabric'|'quilt'|'forge'|'neoforge', loaderVersion: string | null,
  *   versionId: string | null,  // fabric/quilt: versions/ altındaki özel sürüm adı
- *   source: { type: 'mrpack', name: string, version: string | null } | null,
+ *   source: { type: 'mrpack', name: string, version: string | null }
+ *         | { type: 'share', name: string, from: string | null }
+ *         | { type: 'friend', hostId: string, from: string | null }   // arkadaş dünyasına katılma profili
+ *         | null,
  *   createdAt: number, lastPlayed: number | null,
  * }} Profile
  */
@@ -34,6 +37,10 @@ function cleanName(name, fallback) {
 function sanitizeSource(src) {
   if (src?.type === 'mrpack') {
     return { type: 'mrpack', name: cleanName(src.name, 'Modpack'), version: typeof src.version === 'string' ? src.version.slice(0, 64) : null };
+  }
+  if (src?.type === 'friend' && typeof src.hostId === 'string' && /^[0-9a-f-]{36}$/i.test(src.hostId)) {
+    const from = typeof src.from === 'string' && /^[A-Za-z0-9_]{1,32}$/.test(src.from) ? src.from : null;
+    return { type: 'friend', hostId: src.hostId.toLowerCase(), from };
   }
   if (src?.type === 'share') {
     const from = typeof src.from === 'string' && /^[A-Za-z0-9_]{1,32}$/.test(src.from) ? src.from : null;
@@ -120,6 +127,11 @@ function updateProfile(id, patch) {
   // Aşağıdakiler yalnızca main süreç içinden (kurulum/başlatma) güncellenir
   if (patch && 'lastPlayed' in patch) next.lastPlayed = patch.lastPlayed;
   if (patch && 'versionId' in patch) next.versionId = patch.versionId;
+  // Arkadaş profili ev sahibinin sürümüne eşitlenirken (yalnızca main süreç)
+  if (patch && 'mcVersion' in patch) next.mcVersion = patch.mcVersion;
+  if (patch && 'loader' in patch) next.loader = patch.loader;
+  if (patch && 'loaderVersion' in patch) next.loaderVersion = patch.loaderVersion;
+  if (patch && 'source' in patch) next.source = patch.source;
   list[index] = sanitize(next);
   save(list);
   return list[index];

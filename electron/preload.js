@@ -106,6 +106,10 @@ contextBridge.exposeInMainWorld('haku', {
     inspectModpack: (filePath) => ipcRenderer.invoke('modpack:inspect', filePath),
     /** Profilin Modrinth içeriğinden arkadaşa gönderilecek paket → { ok, pack } | { error: 'nothingToShare' } */
     sharePack: (id) => ipcRenderer.invoke('profiles:sharePack', id),
+    /** Arkadaşın açık dünyası için profili hazırla (sürüm, loader, modlar) → { ok, profile, world, missing, unsynced, synced } */
+    prepareFriendJoin: (hostId) => ipcRenderer.invoke('profiles:prepareFriendJoin', hostId),
+    /** { hostId, kind: prepare|loader|mod, current?, total?, done?, count?, title? } */
+    onFriendJoinProgress: subscribe('friends:joinProgress'),
     /** Arkadaştan gelen paketi yeni profile kurar → { ok, profile, installed, missing } */
     installShared: (pack, from) => ipcRenderer.invoke('profiles:installShared', pack, from),
     importModpack: (filePath) => ipcRenderer.invoke('modpack:import', filePath),

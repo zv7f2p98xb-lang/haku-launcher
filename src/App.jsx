@@ -258,20 +258,18 @@ export default function App() {
                   activeProfile ? playProfile(activeProfile.id, { serverId: server.id }) : play(version, { serverId: server.id })
                 }
                 socialSignedIn={socialSignedIn}
-                onJoinFriend={async (world, profile) => {
-                  if (profile) {
-                    // Katılınan profil seçili profil olsun: oyun kapanınca ana sayfa aynı profili göstersin
-                    setProfileId(profile.id);
-                    playProfile(profile.id, { friendWorld: { address: world.address, name: world.username } });
-                    return { ok: true };
-                  }
-                  const loaderNames = { vanilla: 'Vanilla', fabric: 'Fabric', quilt: 'Quilt', forge: 'Forge', neoforge: 'NeoForge' };
-                  const name = (world.profileName || `${loaderNames[world.loader] ?? world.loader} ${world.mcVersion}`).slice(0, 48);
-                  const res = await profiles.create({ name, mcVersion: world.mcVersion, loader: world.loader });
+                onJoinFriend={async (world, onStage) => {
+                  // Tek tık: arkadaşa özel profil ev sahibinin sürüm/loader/modlarına eşitlenir, sonra dünyaya bağlanılır
+                  const api = window.haku?.profiles;
+                  if (!api?.prepareFriendJoin) return { error: 'desktopOnly' };
+                  const res = await api.prepareFriendJoin(world.hostId);
                   if (!res?.ok || !res.profile) return { error: res?.error ?? 'unknown' };
+                  onStage?.({ hostId: world.hostId, kind: 'launch' });
+                  await profiles.reload();
+                  // Katılınan profil seçili profil olsun: oyun kapanınca ana sayfa aynı profili göstersin
                   setProfileId(res.profile.id);
-                  playProfile(res.profile.id, { friendWorld: { address: world.address, name: world.username } });
-                  return { ok: true };
+                  playProfile(res.profile.id, { friendWorld: { address: res.world.address, name: res.world.username } });
+                  return { ok: true, missing: res.missing, unsynced: res.unsynced };
                 }}
                 crash={crash}
                 onDismissAlert={dismissAlert}

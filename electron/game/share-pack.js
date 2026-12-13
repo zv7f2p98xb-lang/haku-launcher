@@ -18,14 +18,17 @@ const isModrinthId = (v) => typeof v === 'string' && /^[A-Za-z0-9]{6,16}$/.test(
 
 const cleanText = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f​-‏‪-‮⁦-⁩]/g, '').trim().slice(0, max) : '');
 
-/** Güvenilmeyen girdiyi doğrular; paket kullanılamazsa null döner. */
-function sanitizeSharePack(raw) {
+/**
+ * Güvenilmeyen girdiyi doğrular; paket kullanılamazsa null döner.
+ * allowEmpty: arkadaş dünyası paketinde içerik olmayabilir (yalnızca sürüm + loader eşitlenir).
+ */
+function sanitizeSharePack(raw, { allowEmpty = false } = {}) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   if (raw.kind !== 'modpack' || raw.v !== SHARE_VERSION) return null;
   if (!isValidVersionId(raw.mcVersion) || !LOADERS.includes(raw.loader)) return null;
   const vanilla = raw.loader === 'vanilla';
   if (!vanilla && raw.loaderVersion != null && !isLoaderVersion(raw.loaderVersion)) return null;
-  if (!Array.isArray(raw.items) || !raw.items.length || raw.items.length > MAX_ITEMS) return null;
+  if (!Array.isArray(raw.items) || (!allowEmpty && !raw.items.length) || raw.items.length > MAX_ITEMS) return null;
 
   const seen = new Set();
   const items = [];
@@ -42,7 +45,7 @@ function sanitizeSharePack(raw) {
       requiredBy: Array.isArray(it.requiredBy) ? it.requiredBy.slice(0, 50) : [],
     });
   }
-  if (!items.length) return null;
+  if (!items.length && !allowEmpty) return null;
   // Bağımlılık ilişkileri yalnızca paketteki projeler arasında tutulur
   for (const it of items) it.requiredBy = [...new Set(it.requiredBy.filter((r) => isModrinthId(r) && seen.has(r) && r !== it.projectId))];
   return {
@@ -76,4 +79,30 @@ function buildSharePack(profile, installedItems) {
   return pack;
 }
 
-module.exports = { sanitizeSharePack, buildSharePack, isModrinthId, MAX_ITEMS };
+/**
+ * Arkadaş dünyası ilanına eklenen paket: profilin tam loader sürümü + Modrinth içeriği.
+ * İçerik boş olabilir. unsynced: Modrinth'te tanınmayan (elle eklenmiş) mod dosyası sayısı; bunlar
+ * katılan tarafa taşınamaz, yalnızca uyarı için.
+ */
+function buildWorldPack(profile, installedItems, unsynced = 0) {
+  const items = installedItems
+    .filter((it) => isModrinthId(it.projectId) && isModrinthId(it.versionId) && CONTENT_TYPES[it.type])
+    .slice(0, MAX_ITEMS)
+    .map((it) => ({ projectId: it.projectId, versionId: it.versionId, type: it.type, title: it.title, dependency: Boolean(it.dependency), requiredBy: it.requiredBy ?? [] }));
+  const pack = sanitizeSharePack(
+    { kind: 'modpack', v: SHARE_VERSION, name: profile.name, mcVersion: profile.mcVersion, loader: profile.loader, loaderVersion: profile.loaderVersion, items },
+    { allowEmpty: true },
+  );
+  if (!pack) return null;
+  return { ...pack, unsynced: clampCount(unsynced) };
+}
+
+const clampCount = (n) => (Number.isInteger(n) && n > 0 ? Math.min(n, 9999) : 0);
+
+/** Sunucudan (başka kullanıcıdan) gelen dünya paketini doğrular */
+function sanitizeWorldPack(raw) {
+  const pack = sanitizeSharePack(raw, { allowEmpty: true });
+  return pack ? { ...pack, unsynced: clampCount(raw.unsynced) } : null;
+}
+
+module.exports = { sanitizeSharePack, buildSharePack, buildWorldPack, sanitizeWorldPack, isModrinthId, MAX_ITEMS };

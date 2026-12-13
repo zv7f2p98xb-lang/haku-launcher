@@ -463,9 +463,46 @@ async function installExactVersions(profile, items, { onProgress } = {}) {
   });
 }
 
+/**
+ * Profilin Modrinth içeriğini verilen listeye birebir eşitler (arkadaş dünyasına katılma profili):
+ * listede olmayanlar ve sürümü farklı olanlar kaldırılır, eksikler tam sürümüyle kurulur.
+ * Elle eklenmiş (kayıtsız) dosyalara dokunulmaz.
+ */
+async function syncExactVersions(profile, items, { onProgress } = {}) {
+  const want = new Map(items.map((it) => [it.projectId, it]));
+  const { removed, toInstall } = await withProfileLock(profile.gameDir, async () => {
+    const manifest = await readManifest(profile.gameDir);
+    const gone = [];
+    for (const [id, item] of Object.entries(manifest.items)) {
+      const target = want.get(id);
+      const type = CONTENT_TYPES[item?.type];
+      let present = false;
+      if (target && type && target.versionId === item.versionId && target.type === item.type) {
+        present = await fsp.access(safeJoin(path.join(profile.gameDir, type.folder), item.fileName)).then(
+          () => true,
+          () => false,
+        );
+      }
+      if (present) {
+        item.dependency = target.dependency;
+        item.requiredBy = target.requiredBy ?? [];
+        continue;
+      }
+      await removeFile(profile, item);
+      delete manifest.items[id];
+      if (!target) gone.push(item.title);
+    }
+    await writeManifest(profile.gameDir, manifest);
+    return { removed: gone, toInstall: items.filter((it) => !manifest.items[it.projectId]) };
+  });
+  const result = toInstall.length ? await installExactVersions(profile, toInstall, { onProgress }) : { installed: [], missing: [] };
+  return { ok: true, installed: result.installed, missing: result.missing, removed, upToDate: items.length - toInstall.length };
+}
+
 module.exports = {
   CONTENT_TYPES,
   installExactVersions,
+  syncExactVersions,
   MOD_LOADERS,
   FPS_PACK,
   search,

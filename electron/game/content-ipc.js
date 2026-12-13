@@ -40,6 +40,9 @@ function progress(payload) {
   if (!done && now - (lastSent.get(key) ?? 0) < 100) return;
   lastSent.set(key, now);
   send('content:progress', payload);
+  // Arkadaş dünyasına katılma sürüyorsa aynı ilerleme o arkadaşın kartında da gösterilir
+  const hostId = friendJoinTargets.get(payload.profileId);
+  if (hostId) send('friends:joinProgress', { hostId, ...payload });
 }
 
 const withDir = (profile) => ({ ...profile, gameDir: profileDir(profile.id) });
@@ -200,6 +203,102 @@ async function installSharedPack(rawPack, rawFrom) {
 }
 
 // ---------------------------------------------------------------------------
+// Arkadaş dünyasına tek tıkla katılma
+// ---------------------------------------------------------------------------
+
+/** profileId → hostId: eşitleme sürerken ilerleme olayları arkadaşın kartına da gider */
+const friendJoinTargets = new Map();
+let friendJoinRunning = false;
+
+const sameTarget = (p, t) => p.mcVersion === t.mcVersion && p.loader === t.loader && (t.loader === 'vanilla' || p.loaderVersion === t.loaderVersion);
+
+/**
+ * Arkadaşa özel profili (source.type 'friend') ev sahibinin profiline eşitler: aynı Minecraft ve
+ * loader sürümü, aynı Modrinth içeriği. Profil yoksa oluşturulur. Başlatma renderer'daki
+ * playProfile(profileId, { friendWorld }) ile yapılır.
+ * → { ok, profile, world: { address, username }, missing, removed, unsynced, synced }
+ */
+async function prepareFriendJoin(rawHostId) {
+  if (friendJoinRunning) throw new GameError('joinInProgress');
+  friendJoinRunning = true;
+  try {
+    let found;
+    try {
+      // Döngüsel bağımlılık olmasın diye burada yüklenir (sosyal modül game/ modüllerini kullanıyor)
+      found = await require('../social').getFriendWorld(rawHostId);
+    } catch (err) {
+      throw err instanceof GameError ? err : new GameError(typeof err?.code === 'string' ? err.code : 'unknown', err?.message);
+    }
+    const { world, pack } = found;
+    send('friends:joinProgress', { hostId: world.hostId, kind: 'prepare' });
+
+    const target = {
+      mcVersion: pack?.mcVersion ?? world.mcVersion,
+      loader: pack?.loader ?? world.loader,
+      loaderVersion: pack?.loaderVersion ?? null,
+    };
+    const existing = listProfiles().find((p) => p.source?.type === 'friend' && p.source.hostId === world.hostId) ?? null;
+    if (existing) assertProfileIdle(existing.id);
+
+    if (target.loader !== 'vanilla' && !isLoaderVersion(target.loaderVersion)) {
+      // Eski Haku sürümü paket göndermiyor: profilde aynı loader varsa onu koru, yoksa varsayılanı seç
+      if (existing && existing.mcVersion === target.mcVersion && existing.loader === target.loader && existing.loaderVersion) {
+        target.loaderVersion = existing.loaderVersion;
+      } else {
+        target.loaderVersion = pickDefault((await listLoaderVersions(target.loader, target.mcVersion)).versions)?.version ?? null;
+        if (!target.loaderVersion) throw new GameError('noLoaderForVersion', `${target.loader} is not available for ${target.mcVersion}`);
+      }
+    }
+    if (target.loader === 'vanilla') target.loaderVersion = null;
+
+    const source = { type: 'friend', hostId: world.hostId, from: world.username };
+    const isNew = !existing;
+    const record = existing
+      ? updateProfile(existing.id, { source })
+      : await createProfileRecord({ name: `${world.username}'s world`, ...target, source });
+
+    friendJoinTargets.set(record.id, world.hostId);
+    try {
+      return await withProfileBusy(record.id, async () => {
+        let profile = record;
+        try {
+          if (isNew) {
+            profile = await setupLoader(record);
+          } else if (!sameTarget(record, target)) {
+            // Ev sahibi sürüm ya da loader değiştirmiş: profili aynı yere taşı
+            profile = await setupLoader(updateProfile(record.id, { ...target, versionId: null }));
+          }
+        } catch (err) {
+          if (isNew) await rollback(record.id);
+          throw err;
+        }
+
+        let sync = { installed: [], missing: [], removed: [] };
+        if (pack) {
+          sync = await modrinth.syncExactVersions(withDir(profile), pack.items, {
+            onProgress: (p) =>
+              progress({ profileId: profile.id, kind: 'mod', projectId: p.projectId, title: p.title, current: p.received, total: p.total, done: p.done, count: p.count }),
+          });
+        }
+        return {
+          ok: true,
+          profile: withDir(profile),
+          world: { address: world.address, username: world.username },
+          missing: sync.missing,
+          removed: sync.removed,
+          unsynced: pack?.unsynced ?? 0,
+          synced: Boolean(pack),
+        };
+      });
+    } finally {
+      friendJoinTargets.delete(record.id);
+    }
+  } finally {
+    friendJoinRunning = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // IPC
 // ---------------------------------------------------------------------------
 
@@ -256,6 +355,7 @@ function registerContentIpc(trustedWindow, windowGetter) {
   // --- Arkadaşla paylaşım ---
   ipcMain.handle('profiles:sharePack', guard((id) => sharePack(profileArg(id))));
   ipcMain.handle('profiles:installShared', guard(installSharedPack));
+  ipcMain.handle('profiles:prepareFriendJoin', guard(prepareFriendJoin));
 
   // --- Loader sürümleri ---
   ipcMain.handle(
@@ -312,4 +412,4 @@ function registerContentIpc(trustedWindow, windowGetter) {
   );
 }
 
-module.exports = { registerContentIpc, createProfile, importModpack, inspectModpack, sharePack, installSharedPack };
+module.exports = { registerContentIpc, createProfile, importModpack, inspectModpack, sharePack, installSharedPack, prepareFriendJoin };

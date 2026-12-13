@@ -73,3 +73,12 @@ begin
     alter publication supabase_realtime add table public.friend_worlds;
   end if;
 end $$;
+
+-- Tek tıkla katılma (Haku 1.1.21+): ev sahibinin profil paketi (Minecraft sürümü, loader sürümü ve
+-- Modrinth mod/shader/resource pack sürüm kimlikleri). Katılan Haku arkadaşa özel profili bununla
+-- birebir eşitler. Dosya değil, yalnızca küçük bir kimlik listesi (en fazla 64 KB).
+alter table public.friend_worlds add column if not exists pack jsonb;
+alter table public.friend_worlds drop constraint if exists friend_worlds_pack;
+alter table public.friend_worlds add constraint friend_worlds_pack check (
+  pack is null or (jsonb_typeof(pack) = 'object' and pg_column_size(pack) <= 65536)
+);

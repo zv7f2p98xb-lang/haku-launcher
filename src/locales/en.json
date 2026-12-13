@@ -644,7 +644,19 @@
       "createFailed": "Couldn't create a matching profile.",
       "noLoaderForVersion": "{{loader}} isn't available for Minecraft {{version}}.",
       "notSetUp": "Friend worlds aren't set up on the server yet.",
-      "error": "Couldn't load friends' worlds."
+      "error": "Couldn't load friends' worlds.",
+      "oneClick": "Click to join. Haku installs their version and mods.",
+      "preparing": "Getting their world ready…",
+      "installingLoader": "Installing {{loader}}…",
+      "syncingMods": "Syncing mods {{done}}/{{count}}…",
+      "launching": "Joining…",
+      "joinFailed": "Couldn't get this world ready. Try again.",
+      "worldClosed": "This world isn't open anymore.",
+      "joinInProgress": "Already getting another world ready.",
+      "gameRunning": "Close Minecraft first, then join.",
+      "offline": "You're offline. Check your connection and try again.",
+      "missingMods": "Couldn't install some mods ({{count}}): {{names}}.",
+      "unsyncedMods": "@{{username}} has mods Haku can't share yet (Unsynced: {{count}}). Joining may fail."
     }
   },
   "playtime": {
