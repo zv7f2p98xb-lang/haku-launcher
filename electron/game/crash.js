@@ -11,6 +11,7 @@ const path = require('node:path');
 
 const MAX_REPORT_BYTES = 512 * 1024;
 const LOG_TAIL_LINES = 400;
+const IGNORED_MOD_IDS = new Set(['minecraft', 'forge', 'neoforge', 'fmlcore', 'fabricloader', 'quilt_loader', 'java']);
 
 const uniq = (list) => [...new Set(list.map((s) => s.trim()).filter(Boolean))].slice(0, 8);
 const allMatches = (text, re) => [...text.matchAll(re)];
@@ -46,18 +47,93 @@ function mixinMods(text) {
   return uniq(mods);
 }
 
-/** Forge/NeoForge çökme raporundaki "Suspected Mod(s)" ve "-- MOD x --" bölümleri */
-function suspectedMods(report) {
-  const mods = [];
+/** Forge/NeoForge "Suspected Mods:" satırlarından (ad, modId) çiftleri */
+function suspectedModPairs(report) {
+  const pairs = [];
   const suspected = /Suspected Mods?:\s*\n?([\s\S]*?)\n\s*\n/.exec(report);
   if (suspected && !/NONE|Unknown/i.test(suspected[1].split('\n')[0])) {
     for (const line of suspected[1].split('\n')) {
       const m = /^\s*([^,\n(]+?)\s*\(([\w.-]+)\)/.exec(line);
-      if (m) mods.push(m[1]);
+      if (m) pairs.push({ name: m[1].trim(), id: m[2].trim() });
     }
   }
+  return pairs;
+}
+
+/** Forge/NeoForge çökme raporundaki "Suspected Mod(s)" ve "-- MOD x --" bölümleri */
+function suspectedMods(report) {
+  const mods = suspectedModPairs(report).map((p) => p.name);
   for (const m of allMatches(report, /-- MOD ([\w.-]+) --/g)) mods.push(m[1]);
   return uniq(mods);
+}
+
+/** Forge/NeoForge "Mod List:" tablosundan (<dosya>.jar | <Ad> | <modId> | ...) haritası */
+function parseModList(report) {
+  const map = new Map();
+  if (!report) return map;
+  for (const m of allMatches(report, /^\s*([^|\n]+\.jar)\s*\|\s*([^|\n]+?)\s*\|\s*([^|\n]+?)\s*\|/gm)) {
+    const file = m[1].trim();
+    const displayName = m[2].trim();
+    const modId = m[3].trim();
+    if (!file || file.startsWith('/') || /[\\/]/.test(file)) continue;
+    if (IGNORED_MOD_IDS.has(modId.toLowerCase())) continue;
+    const entry = { name: displayName, id: modId, file };
+    map.set(displayName.toLowerCase(), entry);
+    map.set(modId.toLowerCase(), entry);
+  }
+  return map;
+}
+
+/**
+ * Şüpheli mod adlarını <gameDir>/mods klasöründeki gerçek .jar dosyalarıyla eşleştirir.
+ * Yalnızca mods/ klasöründe fiziksel olarak bulunan, çekirdek/JiJ olmayan .jar dosyalarını döner.
+ */
+async function resolveModFiles(gameDir, modNames, report) {
+  if (!gameDir || !modNames?.length) return [];
+  const entries = await fsp.readdir(path.join(gameDir, 'mods')).catch(() => []);
+  const activeJars = new Map();
+  for (const name of entries) {
+    if (name.toLowerCase().endsWith('.jar')) activeJars.set(name.toLowerCase(), name);
+  }
+  if (!activeJars.size) return [];
+
+  const modListMap = parseModList(report);
+  const idByName = new Map(suspectedModPairs(report).map((p) => [p.name.toLowerCase(), p.id]));
+  const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+  const results = [];
+  const seenFiles = new Set();
+
+  for (const modName of modNames) {
+    const lower = modName.toLowerCase();
+    if (IGNORED_MOD_IDS.has(lower)) continue;
+
+    const mappedId = idByName.get(lower);
+    const entry = modListMap.get(lower) ?? (mappedId ? modListMap.get(mappedId.toLowerCase()) : null);
+    let matchedJar = null;
+
+    if (entry && activeJars.has(entry.file.toLowerCase())) {
+      matchedJar = activeJars.get(entry.file.toLowerCase());
+    } else {
+      const needle = norm(mappedId ?? modName);
+      if (needle.length >= 3) {
+        const matches = [];
+        for (const jar of activeJars.values()) {
+          if (norm(jar.slice(0, -4)).startsWith(needle)) matches.push(jar);
+        }
+        if (matches.length === 1) matchedJar = matches[0];
+      }
+    }
+
+    if (!matchedJar) continue;
+    const key = matchedJar.toLowerCase();
+    if (seenFiles.has(key)) continue;
+    seenFiles.add(key);
+    results.push({ name: entry?.name ?? modName, file: matchedJar });
+    if (results.length >= 6) break;
+  }
+
+  return results;
 }
 
 /** "class file version 65.0" → Java 21 */
@@ -143,6 +219,13 @@ const RULES = [
     test: (t) => /EXCEPTION_ACCESS_VIOLATION|SIGSEGV|A fatal error has been detected by the Java Runtime Environment/.test(t),
   },
   {
+    id: 'configAccessDenied',
+    action: null,
+    // Windows'ta antivirüs/Defender veya dosya kilidi NightConfig atomik config yazımını engelledi
+    test: (t) =>
+      /(?:WritingException:\s*Failed to write \(REPLACE_ATOMIC\) the config to:|java\.nio\.file\.AccessDeniedException:[^\n]*(?:\.toml|\.new\.tmp))/i.test(t),
+  },
+  {
     id: 'modCrash',
     action: 'mods',
     // Mod adını taşıyan bir rapor ama yukarıdaki türlerden değil
@@ -194,6 +277,10 @@ async function analyzeCrash({ gameDir, startedAt, logs, code }) {
   // Önce log, sonra rapor ve JVM dosyası: hepsi birlikte taranır
   const haystack = `${logTail}\n${report}\n${jvm.slice(0, 16 * 1024)}`;
   const rule = RULES.find((r) => r.test(haystack, report));
+  const details = rule?.details ? rule.details(haystack, report) : {};
+  if (Array.isArray(details.mods) && details.mods.length > 0) {
+    details.modFiles = await resolveModFiles(gameDir, details.mods, report);
+  }
   const description = /^Description: (.+)$/m.exec(report)?.[1]?.trim() ?? null;
   // Raporun ilk istisna satırı (kısa özet için)
   const exception = /^((?:[a-z][\w$]*\.)+[A-Z][\w$]*(?:Exception|Error)\b[^\n]*)/m.exec(report || logTail)?.[1]?.slice(0, 300) ?? null;
@@ -201,7 +288,7 @@ async function analyzeCrash({ gameDir, startedAt, logs, code }) {
   return {
     reason: rule?.id ?? 'unknown',
     action: rule?.action ?? null,
-    details: rule?.details ? rule.details(haystack, report) : {},
+    details,
     code,
     description,
     exception,
@@ -212,4 +299,4 @@ async function analyzeCrash({ gameDir, startedAt, logs, code }) {
   };
 }
 
-module.exports = { analyzeCrash, RULES };
+module.exports = { analyzeCrash, RULES, resolveModFiles };

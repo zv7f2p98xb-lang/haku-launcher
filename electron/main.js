@@ -139,7 +139,7 @@ function registerIpcHandlers() {
   // Otomatik güncelleme (yalnızca kurulu uygulamada çalışır)
   registerUpdaterIpc(trustedWindow, () => mainWindow);
   // Haku hesabı ve arkadaşlar (Supabase; istekler yalnızca ana süreçte)
-  registerSocialIpc(trustedWindow);
+  registerSocialIpc(trustedWindow, () => mainWindow);
   // Community: herkese açık gönderi akışı
   registerCommunityIpc(trustedWindow);
   // Sesli sohbet: oda katılımı ve WebRTC bağlantı kurulum mesajları

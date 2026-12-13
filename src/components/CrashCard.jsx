@@ -11,6 +11,7 @@ import {
   Loader2,
   MemoryStick,
   MonitorX,
+  PowerOff,
   Puzzle,
   Settings,
   TerminalSquare,
@@ -33,6 +34,7 @@ const ICONS = {
   graphicsDriver: MonitorX,
   nativeCrash: Cpu,
   corruptFiles: Wrench,
+  configAccessDenied: Wrench,
 };
 
 const BUTTON = 'flex items-center gap-2 rounded-lg border border-white/10 px-3.5 py-1.5 text-xs font-semibold text-zinc-300 transition-colors hover:border-cyan-400/40 hover:text-cyan-200';
@@ -46,6 +48,9 @@ export default function CrashCard({ crash, analysis, onDismiss, onOpenSettings, 
   const { t } = useLanguage();
   const [showLog, setShowLog] = useState(false);
   const [copied, setCopied] = useState(null);
+  const [disabledFiles, setDisabledFiles] = useState(() => new Set());
+  const [disablingFile, setDisablingFile] = useState(null);
+  const [disableError, setDisableError] = useState(false);
   const javaInstall = useJavaInstall();
   // Haku'nun taşınabilir Java'sını kurar; otomatik algılama bir sonraki OYNA'da onu seçer
   const installJava = async (major) => {
@@ -62,9 +67,25 @@ export default function CrashCard({ crash, analysis, onDismiss, onOpenSettings, 
   const key = (part) => `crash.reasons.${reason}.${part}`;
   const tr = (part, vars) => t(hasTranslation(key(part)) ? key(part) : `crash.reasons.unknown.${part}`, vars);
   const mods = analysis?.details?.mods ?? [];
+  const modFiles = analysis?.details?.modFiles ?? [];
   const needs = analysis?.details?.needs ?? [];
   const requiredJava = analysis?.details?.requiredJava;
   const Icon = ICONS[reason] ?? FileSearch;
+
+  const disableMod = async (file) => {
+    setDisablingFile(file);
+    setDisableError(false);
+    try {
+      const res = await window.haku?.crash.disableMod(file);
+      if (res?.ok) {
+        setDisabledFiles((prev) => new Set([...prev, file]));
+      } else {
+        setDisableError(true);
+      }
+    } finally {
+      setDisablingFile(null);
+    }
+  };
 
   const copy = async (what) => {
     const res = await window.haku?.crash.copy(what);
@@ -149,9 +170,29 @@ export default function CrashCard({ crash, analysis, onDismiss, onOpenSettings, 
           )}
 
           {javaInstall.error && <p className="mt-2 text-[11px] text-red-300">{t('game.java.installFailed')}</p>}
+          {disableError && <p className="mt-2 text-[11px] text-red-300">{t('crash.actions.disableModFailed')}</p>}
           <div className="mt-3 flex flex-wrap gap-2">
+            {modFiles.map(({ name, file }, idx) =>
+              disabledFiles.has(file) ? (
+                <span key={`df-${file}`} className="flex items-center gap-2 rounded-lg border border-emerald-400/20 bg-emerald-500/10 px-3.5 py-1.5 text-xs font-semibold text-emerald-300">
+                  <Check className="size-3.5" />
+                  {t('crash.actions.modDisabled', { mod: name })}
+                </span>
+              ) : (
+                <button
+                  key={`df-${file}`}
+                  type="button"
+                  onClick={() => disableMod(file)}
+                  disabled={disablingFile !== null}
+                  className={`${idx === 0 ? PRIMARY : BUTTON} disabled:cursor-wait disabled:opacity-70`}
+                >
+                  {disablingFile === file ? <Loader2 className="size-3.5 animate-spin" /> : <PowerOff className="size-3.5" />}
+                  {disablingFile === file ? t('crash.actions.disablingMod') : t('crash.actions.disableMod', { mod: name })}
+                </button>
+              ),
+            )}
             {actions.map(({ key: k, icon: ActionIcon, label, onClick, primary, busy }) => (
-              <button key={k} type="button" onClick={onClick} disabled={busy} className={`${primary ? PRIMARY : BUTTON} disabled:cursor-wait disabled:opacity-70`}>
+              <button key={k} type="button" onClick={onClick} disabled={busy} className={`${primary && modFiles.length === 0 ? PRIMARY : BUTTON} disabled:cursor-wait disabled:opacity-70`}>
                 {busy ? <Loader2 className="size-3.5 animate-spin" /> : <ActionIcon className="size-3.5" />}
                 {label}
               </button>

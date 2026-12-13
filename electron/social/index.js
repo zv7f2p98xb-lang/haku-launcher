@@ -24,6 +24,13 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const PASSWORD_MIN = 6;
 const PASSWORD_MAX = 72; // Supabase (bcrypt) üst sınırı
 
+/** @type {() => Electron.BrowserWindow | null} */
+let getWindow = () => null;
+function sendToRenderer(channel, payload) {
+  const win = getWindow();
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+}
+
 // Profil fotoğrafı: kare kırpılıp 256×256'ya küçültülür; bucket sınırı 512 KB
 const AVATAR_BUCKET = 'avatars';
 const AVATAR_SIZE = 256;
@@ -183,6 +190,7 @@ async function getSession() {
     throw mapError(err);
   }
   if (!session) return { user: null, configured: true };
+  startFriendWorldsRealtime(session).catch(() => {});
   return { user: publicUser(session.user, await profileOf(session.user.id)), configured: true, avatars: avatarsAvailable };
 }
 
@@ -212,6 +220,7 @@ async function signUp(input) {
   await sessionStore.saveSession(data.session);
   resetRestore();
   publishPresence();
+  startFriendWorldsRealtime(data.session).catch(() => {});
   return { ok: true, user: publicUser(data.user, await profileOf(data.user.id), name) };
 }
 
@@ -226,6 +235,7 @@ async function signIn(input) {
   await sessionStore.saveSession(data.session);
   resetRestore();
   publishPresence();
+  startFriendWorldsRealtime(data.session).catch(() => {});
   return { ok: true, user: publicUser(data.user, await profileOf(data.user.id)) };
 }
 
@@ -234,6 +244,7 @@ async function signOut() {
   await require('./voice').leaveVoice().catch(() => {});
   await withdrawWorld();
   await clearPresence();
+  await stopFriendWorldsRealtime();
   const c = getClient();
   if (c) {
     try {
@@ -616,10 +627,23 @@ function toResult(err) {
 
 const WORLD_TTL_MS = 3 * 60 * 1000; // bu süredir yenilenmeyen ilan gösterilmez (launcher çöktüyse)
 const WORLD_HEARTBEAT_MS = 60 * 1000;
+const WORLD_RETRY_DELAYS_MS = [2000, 5000, 12000];
+const HEARTBEAT_FAIL_THRESHOLD = 2;
+const WORLD_RT_DEBOUNCE_MS = 250;
 const WORLD_LOADERS = new Set(['vanilla', 'fabric', 'quilt', 'forge', 'neoforge']);
 const VERSION_RE = /^[A-Za-z0-9._+ -]{1,64}$/;
 let announced = null; // { userId, row }
 let heartbeat = null;
+let heartbeatFailures = 0;
+let hostingState = { status: 'idle', error: null, userId: null, row: null };
+let announceGen = 0;
+let retryTimer = null;
+let retryCancel = null;
+let worldsChannel = null;
+let worldsRealtimeUserId = null;
+let worldsRealtimeConnected = false;
+let worldsNotifyTimer = null;
+const knownWorldMeta = new Map();
 // İlan / geri çekme sırayla çalışır: çabuk açılıp kapanan dünyada geri çekme ilandan önce bitmesin
 let worldQueue = Promise.resolve();
 const queueWorld = (fn) => {
@@ -627,10 +651,140 @@ const queueWorld = (fn) => {
   return worldQueue;
 };
 
+const worldMetaSig = (row) => `${row?.address ?? ''}|${row?.mc_version ?? ''}|${row?.loader ?? ''}|${row?.profile_name ?? ''}`;
+
+function emitFriendWorldsEvent(changed) {
+  sendToRenderer('social:friendWorldsChanged', {
+    changed: Boolean(changed),
+    realtimeConnected: worldsRealtimeConnected,
+  });
+}
+
+function scheduleFriendWorldsNotify() {
+  clearTimeout(worldsNotifyTimer);
+  worldsNotifyTimer = setTimeout(() => {
+    worldsNotifyTimer = null;
+    emitFriendWorldsEvent(true);
+  }, WORLD_RT_DEBOUNCE_MS);
+  worldsNotifyTimer.unref?.();
+}
+
+function setHostingState(next) {
+  const changed =
+    hostingState.status !== next.status ||
+    hostingState.error !== next.error ||
+    hostingState.userId !== next.userId ||
+    hostingState.row?.address !== next.row?.address;
+  hostingState = next;
+  if (changed) emitFriendWorldsEvent(true);
+}
+
+function isMeaningfulWorldChange(payload, me) {
+  const type = payload?.eventType;
+  const hostId = payload?.new?.host_id ?? payload?.old?.host_id;
+  if (hostId && hostId === me) return false;
+  if (type === 'INSERT') {
+    if (hostId) knownWorldMeta.set(hostId, worldMetaSig(payload.new));
+    return true;
+  }
+  if (type === 'DELETE') {
+    if (hostId) knownWorldMeta.delete(hostId);
+    return true;
+  }
+  if (type === 'UPDATE') {
+    if (!hostId) return false;
+    const sig = worldMetaSig(payload.new);
+    if (knownWorldMeta.get(hostId) === sig) return false;
+    knownWorldMeta.set(hostId, sig);
+    return true;
+  }
+  return false;
+}
+
+async function stopFriendWorldsRealtime() {
+  clearTimeout(worldsNotifyTimer);
+  worldsNotifyTimer = null;
+  const prev = worldsChannel;
+  worldsChannel = null;
+  worldsRealtimeUserId = null;
+  knownWorldMeta.clear();
+  if (worldsRealtimeConnected) {
+    worldsRealtimeConnected = false;
+    emitFriendWorldsEvent(false);
+  }
+  if (prev) {
+    const c = getClient();
+    if (c && typeof c.removeChannel === 'function') await c.removeChannel(prev).catch(() => {});
+  }
+}
+
+async function startFriendWorldsRealtime(sessionArg = null) {
+  const c = getClient();
+  if (!c || typeof c.channel !== 'function') return;
+  const session = sessionArg ?? (await currentSession().catch(() => null));
+  if (!session?.user?.id || !session?.access_token) return;
+  const me = session.user.id;
+  if (worldsChannel && worldsRealtimeUserId === me) return;
+  await stopFriendWorldsRealtime();
+  worldsRealtimeUserId = me;
+  await c.realtime?.setAuth?.(session.access_token)?.catch?.(() => {});
+  const ch = c.channel(`friend-worlds:${me}`);
+  worldsChannel = ch;
+  ch.on('postgres_changes', { event: '*', schema: 'public', table: 'friend_worlds' }, (payload) => {
+    if (worldsChannel !== ch) return;
+    if (isMeaningfulWorldChange(payload, me)) scheduleFriendWorldsNotify();
+  });
+  ch.subscribe((status) => {
+    if (worldsChannel !== ch) return;
+    const connected = status === 'SUBSCRIBED';
+    if (worldsRealtimeConnected !== connected) {
+      worldsRealtimeConnected = connected;
+      emitFriendWorldsEvent(false);
+    }
+  });
+}
+
+function cancelPendingRetry() {
+  announceGen++;
+  clearTimeout(retryTimer);
+  retryTimer = null;
+  if (retryCancel) {
+    const cancel = retryCancel;
+    retryCancel = null;
+    cancel(false);
+  }
+}
+
+function waitRetry(ms, gen) {
+  if (gen !== announceGen) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    retryCancel = resolve;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      if (retryCancel === resolve) retryCancel = null;
+      resolve(gen === announceGen);
+    }, ms);
+    retryTimer.unref?.();
+  });
+}
+
 function mapWorldError(err) {
   const code = String(err?.code ?? '');
   if (code === '42P01' || code === 'PGRST205' || /friend_worlds/.test(String(err?.message ?? ''))) return new SocialError('worldsNotSetUp');
   return mapError(err);
+}
+
+const worldErrorCode = (err) => mapWorldError(err).code;
+const isRetryableWorldError = (code) => code !== 'worldsNotSetUp' && code !== 'unauthorized' && code !== 'sessionExpired';
+
+async function upsertWorldRow(client, row) {
+  try {
+    const { error } = await client.from('friend_worlds').upsert(row, { onConflict: 'host_id' });
+    if (error) return { ok: false, code: worldErrorCode(error) };
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, code: worldErrorCode(err) };
+  }
 }
 
 const cleanProfileName = (v) => {
@@ -639,19 +793,30 @@ const cleanProfileName = (v) => {
   return name || null;
 };
 
-function announceWorld(world) {
+function announceWorld(world, opts = {}) {
+  cancelPendingRetry();
+  const gen = announceGen;
   return queueWorld(async () => {
+    if (gen !== announceGen) return;
     clearInterval(heartbeat);
     heartbeat = null;
     announced = null;
-    if (!getClient() || !lanHost.isE4mcAddress(world?.address)) return;
+    heartbeatFailures = 0;
+    if (!getClient() || !lanHost.isE4mcAddress(world?.address)) {
+      setHostingState({ status: 'idle', error: null, userId: null, row: null });
+      return;
+    }
     let session;
     try {
       session = await currentSession();
     } catch {
+      setHostingState({ status: 'idle', error: null, userId: null, row: null });
       return;
     }
-    if (!session) return;
+    if (!session || gen !== announceGen) {
+      if (!session) setHostingState({ status: 'idle', error: null, userId: null, row: null });
+      return;
+    }
     const c = getClient();
     const row = {
       host_id: session.user.id,
@@ -660,31 +825,71 @@ function announceWorld(world) {
       loader: WORLD_LOADERS.has(world.loader) ? world.loader : 'vanilla',
       profile_name: cleanProfileName(world.profileName),
     };
-    const { error } = await c.from('friend_worlds').upsert(row, { onConflict: 'host_id' });
-    if (error) return;
-    announced = { userId: session.user.id, row };
-    heartbeat = setInterval(() => {
-      c.from('friend_worlds').upsert(row, { onConflict: 'host_id' }).then(() => {}, () => {});
-    }, WORLD_HEARTBEAT_MS);
+    setHostingState({ status: 'announcing', error: null, userId: session.user.id, row });
+
+    const delays = Array.isArray(opts.retryDelays) ? opts.retryDelays : WORLD_RETRY_DELAYS_MS;
+    const heartbeatMs = opts.heartbeatMs ?? WORLD_HEARTBEAT_MS;
+
+    for (let attempt = 0; attempt <= delays.length; attempt++) {
+      if (gen !== announceGen) return;
+      const res = await upsertWorldRow(c, row);
+      if (gen !== announceGen) return;
+
+      if (res.ok) {
+        announced = { userId: session.user.id, row };
+        heartbeatFailures = 0;
+        setHostingState({ status: 'hosted', error: null, userId: session.user.id, row });
+        heartbeat = setInterval(async () => {
+          if (gen !== announceGen) return;
+          const hb = await upsertWorldRow(c, row);
+          if (gen !== announceGen) return;
+          if (hb.ok) {
+            heartbeatFailures = 0;
+            if (hostingState.status !== 'hosted') {
+              setHostingState({ status: 'hosted', error: null, userId: session.user.id, row });
+            }
+          } else {
+            heartbeatFailures++;
+            if (heartbeatFailures >= HEARTBEAT_FAIL_THRESHOLD) {
+              setHostingState({ status: 'failed', error: hb.code, userId: session.user.id, row });
+            }
+          }
+        }, heartbeatMs);
+        heartbeat.unref?.();
+        return;
+      }
+
+      if (!isRetryableWorldError(res.code) || attempt === delays.length) {
+        setHostingState({ status: 'failed', error: res.code, userId: session.user.id, row });
+        return;
+      }
+
+      const proceed = await waitRetry(delays[attempt], gen);
+      if (!proceed) return;
+    }
   });
 }
 
 function withdrawWorld() {
+  cancelPendingRetry();
   return queueWorld(async () => {
     clearInterval(heartbeat);
     heartbeat = null;
+    heartbeatFailures = 0;
+    setHostingState({ status: 'idle', error: null, userId: null, row: null });
     const previous = announced;
     announced = null;
     const c = getClient();
     if (!previous || !c) return;
-    await c.from('friend_worlds').delete().eq('host_id', previous.userId);
+    await c.from('friend_worlds').delete().eq('host_id', previous.userId).then(() => {}, () => {});
   });
 }
 
-/** Arkadaşların şu an açık dünyaları. → { worlds: [...], hosting: { address, profileName } | null } */
+/** Arkadaşların şu an açık dünyaları. → { worlds: [...], hosting: { address, profileName } | null, hostingStatus, hostingError } */
 async function listFriendWorlds() {
   const session = await requireSession();
   const me = session.user.id;
+  startFriendWorldsRealtime(session).catch(() => {});
   const c = requireClient();
   const { data, error } = await c
     .from('friend_worlds')
@@ -702,6 +907,8 @@ async function listFriendWorlds() {
       WORLD_LOADERS.has(row.loader) &&
       Date.now() - Date.parse(row.updated_at) < WORLD_TTL_MS,
   );
+  knownWorldMeta.clear();
+  for (const row of fresh) knownWorldMeta.set(row.host_id, worldMetaSig(row));
   const users = new Map();
   if (fresh.length) for (const u of await fetchUsers((q) => q.in('id', fresh.map((row) => row.host_id)))) users.set(u.id, u);
 
@@ -718,7 +925,25 @@ async function listFriendWorlds() {
       updatedAt: row.updated_at,
     }));
   const mine = announced?.userId === me ? { address: announced.row.address, profileName: announced.row.profile_name } : null;
-  return { worlds, hosting: mine };
+  const isMine = hostingState.userId === me;
+  const hostingStatus = isMine ? hostingState.status : 'idle';
+  const hostingError = isMine ? hostingState.error : null;
+  return { worlds, hosting: mine, hostingStatus, hostingError, realtimeConnected: worldsRealtimeConnected };
+}
+
+/** İlan başarısız olduğunda açık dünyayı kullanıcı isteğiyle yeniden ilan eder */
+async function retryAnnounceWorld(opts = {}) {
+  const session = await requireSession();
+  requireClient();
+  const world = lanHost.current();
+  if (!world || !lanHost.isE4mcAddress(world.address)) {
+    return { ok: false, hostingStatus: 'idle', hostingError: null };
+  }
+  await announceWorld(world, opts);
+  const isMine = hostingState.userId === session.user.id;
+  const hostingStatus = isMine ? hostingState.status : 'idle';
+  const hostingError = isMine ? hostingState.error : null;
+  return { ok: hostingStatus === 'hosted', hostingStatus, hostingError };
 }
 
 // ---------------------------------------------------------------------------
@@ -1084,15 +1309,23 @@ function watchHostedWorlds() {
   // Uygulama kapanırken ilan geri çekilsin (en fazla 3 sn beklenir)
   let quitting = false;
   app.on('before-quit', (event) => {
-    if (quitting || (!announced && !presencePublished)) return;
+    if (quitting) return;
+    if (!announced && !presencePublished) {
+      stopFriendWorldsRealtime().catch(() => {});
+      return;
+    }
     event.preventDefault();
     quitting = true;
     clearInterval(presenceTimer);
-    Promise.race([Promise.all([withdrawWorld(), clearPresence()]), new Promise((resolve) => setTimeout(resolve, 3000))]).finally(() => app.quit());
+    Promise.race([
+      Promise.all([withdrawWorld(), clearPresence(), stopFriendWorldsRealtime()]),
+      new Promise((resolve) => setTimeout(resolve, 3000)),
+    ]).finally(() => app.quit());
   });
 }
 
-function registerSocialIpc(trustedWindow) {
+function registerSocialIpc(trustedWindow, windowGetter = () => null) {
+  getWindow = typeof windowGetter === 'function' ? windowGetter : () => null;
   watchHostedWorlds();
   watchPresence();
   const guard = (handler) => async (event, ...args) => {
@@ -1131,6 +1364,7 @@ function registerSocialIpc(trustedWindow) {
   ipcMain.handle('social:sendMessage', guard(sendMessage));
   ipcMain.handle('social:markRead', guard(markRead));
   ipcMain.handle('social:listFriendWorlds', guard(listFriendWorlds));
+  ipcMain.handle('social:retryAnnounceWorld', guard(() => retryAnnounceWorld()));
   ipcMain.handle('social:getPresenceSettings', guard(async () => ({ settings: getPresenceSettings(), available: presenceAvailable })));
   ipcMain.handle('social:setPresenceSettings', guard(setPresenceSettings));
   ipcMain.handle('social:listSquads', guard(listSquads));
@@ -1162,6 +1396,12 @@ module.exports = {
   discardAvatar,
   removeAvatar,
   listFriendWorlds,
+  announceWorld,
+  withdrawWorld,
+  retryAnnounceWorld,
+  startFriendWorldsRealtime,
+  stopFriendWorldsRealtime,
+  isMeaningfulWorldChange,
   getPresenceSettings,
   setPresenceSettings,
   publishPresence,

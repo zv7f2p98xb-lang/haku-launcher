@@ -29,6 +29,7 @@ function getClient() {
     client.auth.onAuthStateChange((event, session) => {
       if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && session) {
         sessionStore.saveSession(session).catch((err) => console.error('[social] session save', err));
+        if (session.access_token) client.realtime?.setAuth?.(session.access_token).catch?.(() => {});
       }
     });
   }

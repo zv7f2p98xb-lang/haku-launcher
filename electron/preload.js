@@ -113,7 +113,7 @@ contextBridge.exposeInMainWorld('haku', {
     onProgress: subscribe('content:progress'),
   },
   modrinth: {
-    /** params: { query?, type?: mod|shader|resourcepack, categories?, sort?, offset?, limit? } */
+    /** params: { query?, type?: mod|shader|resourcepack, loader?: fabric|forge|neoforge|quilt, categories?, sort?, offset?, limit? } */
     search: (profileId, params) => ipcRenderer.invoke('modrinth:search', profileId, params),
     categories: () => ipcRenderer.invoke('modrinth:categories'),
     installed: (profileId) => ipcRenderer.invoke('modrinth:installed', profileId),
@@ -165,6 +165,7 @@ contextBridge.exposeInMainWorld('haku', {
     /** what: 'log' | 'report' → panoya kopyalar */
     copy: (what) => ipcRenderer.invoke('crash:copy', what),
     openReport: () => ipcRenderer.invoke('crash:openReport'),
+    disableMod: (fileName) => ipcRenderer.invoke('crash:disableMod', fileName),
   },
   playtime: {
     /** { profiles: { id: { ms, sessions, lastPlayed } }, versions: {…}, totalMs } */
@@ -264,8 +265,10 @@ contextBridge.exposeInMainWorld('haku', {
     /** attachment: isteğe bağlı mod paketi (profiles.sharePack → pack) */
     sendMessage: (friendId, body, attachment) => ipcRenderer.invoke('social:sendMessage', friendId, body, attachment ?? null),
     markRead: (friendId) => ipcRenderer.invoke('social:markRead', friendId),
-    /** Arkadaşların açık dünyaları → { worlds: [{ hostId, username, avatarUrl, address, mcVersion, loader, profileName }], hosting } */
+    /** Arkadaşların açık dünyaları → { worlds: [{ hostId, username, avatarUrl, address, mcVersion, loader, profileName }], hosting, hostingStatus, hostingError, realtimeConnected } */
     listFriendWorlds: () => ipcRenderer.invoke('social:listFriendWorlds'),
+    retryAnnounceWorld: () => ipcRenderer.invoke('social:retryAnnounceWorld'),
+    onFriendWorldsChanged: subscribe('social:friendWorldsChanged'),
     /** Canlı durum gizliliği → { settings: { enabled, showGame, showServer }, available } */
     getPresenceSettings: () => ipcRenderer.invoke('social:getPresenceSettings'),
     setPresenceSettings: (partial) => ipcRenderer.invoke('social:setPresenceSettings', partial),

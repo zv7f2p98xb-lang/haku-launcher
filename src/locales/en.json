@@ -502,12 +502,14 @@
     }
   },
   "store": {
+    "tabsLabel": "Store categories",
     "types": {
       "mod": "Mods",
       "shader": "Shaders",
       "resourcepack": "Resource Packs"
     },
     "searchPlaceholder": "Search Modrinth…",
+    "searchModsPlaceholder": "Search {{loader}} mods on Modrinth…",
     "sortLabel": "Sort by",
     "sort": {
       "relevance": "Relevance",
@@ -530,7 +532,14 @@
     "installIris": "Install Iris",
     "shaderForge": "Forge has no shader loader on Modrinth. Use a Fabric or NeoForge profile with Iris for shaders.",
     "shaderVanilla": "Shaders need a mod loader. Use a Fabric, Quilt or NeoForge profile with Iris.",
-    "attribution": "Results from Modrinth. Only versions that match this profile's Minecraft version and loader are shown."
+    "activeProfileLoader": "This profile uses {{loader}}",
+    "vanillaLoaderHint": "This is a Vanilla profile. Create or switch to a {{loader}} profile to install {{loader}} mods.",
+    "mismatchLoaderHint": "This profile uses {{profileLoader}}. Switch to or create a {{loader}} profile to install {{loader}} mods.",
+    "switchProfile": "Switch to {{name}}",
+    "createLoaderProfile": "New {{loader}} profile",
+    "requiresLoader": "Requires {{loader}}",
+    "requiresLoaderHint": "Switch to or create a {{loader}} profile to install this mod.",
+    "attribution": "Results from Modrinth for Minecraft {{version}}."
   },
   "accounts": {
     "title": "Accounts",
@@ -620,9 +629,20 @@
       "signedOut": "Sign in to your Haku account to see your friends' worlds.",
       "empty": "No friends are hosting right now. Open a world to LAN in a modded profile and your friends can join it here.",
       "hosting": "Your world is open to friends",
+      "copyAddress": "Copy address",
+      "addressCopied": "Copied",
+      "announcing": "Sharing your world with friends…",
+      "announceFailed": "Couldn't share your world with friends.",
+      "announceNotSetUp": "Friend worlds aren't set up on the server yet.",
+      "retry": "Retry",
+      "vanillaHint": "Tip: To share your own LAN world with friends, launch a Fabric, Quilt, Forge or NeoForge profile.",
       "join": "Join @{{username}}",
       "needsPack": "You need a {{loader}} {{version}} profile. Ask @{{username}} to send their modpack.",
       "joinWith": "Joins with {{profile}}",
+      "createAndJoin": "Create {{loader}} {{version}} profile & join",
+      "creatingProfile": "Creating profile…",
+      "createFailed": "Couldn't create a matching profile.",
+      "noLoaderForVersion": "{{loader}} isn't available for Minecraft {{version}}.",
       "notSetUp": "Friend worlds aren't set up on the server yet.",
       "error": "Couldn't load friends' worlds."
     }
@@ -676,7 +696,11 @@
       "ram": "Increase RAM in Settings",
       "openProfile": "Open profile mods",
       "repair": "Repair game files",
-      "javaSettings": "Open Java Settings"
+      "javaSettings": "Open Java Settings",
+      "disableMod": "Disable {{mod}}",
+      "disablingMod": "Disabling…",
+      "modDisabled": "{{mod}} disabled",
+      "disableModFailed": "Couldn't disable this mod."
     },
     "reasons": {
       "outOfMemory": {
@@ -726,6 +750,10 @@
       "corruptFiles": {
         "title": "Game files are damaged",
         "fix": "Repair the game files to download the broken ones again."
+      },
+      "configAccessDenied": {
+        "title": "A mod config file was locked by Windows",
+        "fix": "Antivirus or Windows Defender blocked a mod from saving its config file. Add the Haku Launcher folder to your antivirus exclusions and try launching again."
       },
       "manualCrash": {
         "title": "Crash triggered with F3 + C",

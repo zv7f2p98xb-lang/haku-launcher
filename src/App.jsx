@@ -258,10 +258,20 @@ export default function App() {
                   activeProfile ? playProfile(activeProfile.id, { serverId: server.id }) : play(version, { serverId: server.id })
                 }
                 socialSignedIn={socialSignedIn}
-                onJoinFriend={(world, profile) => {
-                  // Katılınan profil seçili profil olsun: oyun kapanınca ana sayfa aynı profili göstersin
-                  setProfileId(profile.id);
-                  playProfile(profile.id, { friendWorld: { address: world.address, name: world.username } });
+                onJoinFriend={async (world, profile) => {
+                  if (profile) {
+                    // Katılınan profil seçili profil olsun: oyun kapanınca ana sayfa aynı profili göstersin
+                    setProfileId(profile.id);
+                    playProfile(profile.id, { friendWorld: { address: world.address, name: world.username } });
+                    return { ok: true };
+                  }
+                  const loaderNames = { vanilla: 'Vanilla', fabric: 'Fabric', quilt: 'Quilt', forge: 'Forge', neoforge: 'NeoForge' };
+                  const name = (world.profileName || `${loaderNames[world.loader] ?? world.loader} ${world.mcVersion}`).slice(0, 48);
+                  const res = await profiles.create({ name, mcVersion: world.mcVersion, loader: world.loader });
+                  if (!res?.ok || !res.profile) return { error: res?.error ?? 'unknown' };
+                  setProfileId(res.profile.id);
+                  playProfile(res.profile.id, { friendWorld: { address: world.address, name: world.username } });
+                  return { ok: true };
                 }}
                 crash={crash}
                 onDismissAlert={dismissAlert}
@@ -305,7 +315,13 @@ export default function App() {
                   setTab('home');
                   playProfile(id);
                 }}
-                onCreate={() => setDialog({ type: 'create' })}
+                onCreate={(opts) =>
+                  setDialog({
+                    type: 'create',
+                    mcVersion: typeof opts?.mcVersion === 'string' ? opts.mcVersion : undefined,
+                    loader: typeof opts?.loader === 'string' ? opts.loader : undefined,
+                  })
+                }
                 onImport={chooseModpack}
                 playtime={playtime}
               />
@@ -365,7 +381,8 @@ export default function App() {
           {dialog?.type === 'create' && (
             <CreateProfileDialog
               versions={versions.versions}
-              defaultVersion={version}
+              defaultVersion={dialog.mcVersion || version}
+              defaultLoader={dialog.loader || 'fabric'}
               profiles={profiles}
               onClose={() => setDialog(null)}
               onCreated={onProfileReady}

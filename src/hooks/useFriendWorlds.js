@@ -10,9 +10,14 @@ const POLL_MS = 20000;
 export function useFriendWorlds(signedIn, active) {
   const [worlds, setWorlds] = useState([]);
   const [hosting, setHosting] = useState(null);
+  const [hostingStatus, setHostingStatus] = useState('idle');
+  const [hostingError, setHostingError] = useState(null);
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   const busy = useRef(false);
+  const worldsCountRef = useRef(0);
 
   const refresh = useCallback(async () => {
     if (!signedIn || busy.current || !api()?.listFriendWorlds) return;
@@ -25,27 +30,69 @@ export function useFriendWorlds(signedIn, active) {
         return;
       }
       setError(null);
-      setWorlds(Array.isArray(res?.worlds) ? res.worlds : []);
+      const nextWorlds = Array.isArray(res?.worlds) ? res.worlds : [];
+      worldsCountRef.current = nextWorlds.length;
+      setWorlds(nextWorlds);
       setHosting(res?.hosting ?? null);
+      setHostingStatus(res?.hostingStatus ?? (res?.hosting ? 'hosted' : 'idle'));
+      setHostingError(res?.hostingError ?? null);
+      if (typeof res?.realtimeConnected === 'boolean') setRealtimeConnected(res.realtimeConnected);
     } finally {
       busy.current = false;
       setLoading(false);
     }
   }, [signedIn]);
 
+  const retryAnnounce = useCallback(async () => {
+    if (!signedIn || !api()?.retryAnnounceWorld) return;
+    setRetrying(true);
+    setHostingStatus('announcing');
+    setHostingError(null);
+    try {
+      const res = await api().retryAnnounceWorld();
+      if (res?.hostingStatus) {
+        setHostingStatus(res.hostingStatus);
+        setHostingError(res.hostingError ?? null);
+      }
+      await refresh();
+    } finally {
+      setRetrying(false);
+    }
+  }, [signedIn, refresh]);
+
+  useEffect(() => {
+    if (!signedIn || !api()?.onFriendWorldsChanged) return undefined;
+    return api().onFriendWorldsChanged((ev) => {
+      if (typeof ev?.realtimeConnected === 'boolean') setRealtimeConnected(ev.realtimeConnected);
+      if (ev?.changed) refresh();
+    });
+  }, [signedIn, refresh]);
+
   useEffect(() => {
     if (!signedIn) {
+      worldsCountRef.current = 0;
       setWorlds([]);
       setHosting(null);
+      setHostingStatus('idle');
+      setHostingError(null);
+      setRealtimeConnected(false);
+      setRetrying(false);
       setError(null);
       return undefined;
     }
     refresh();
+    // Realtime bağlıyken rutin polling yapılmaz; yalnızca liste doluyken 60 sn'de bir TTL temizliği yapılır
+    if (realtimeConnected) {
+      const ttlTimer = setInterval(() => {
+        if (!document.hidden && worldsCountRef.current > 0) refresh();
+      }, POLL_MS * 3);
+      return () => clearInterval(ttlTimer);
+    }
     const timer = setInterval(() => {
       if (!document.hidden) refresh();
     }, active ? POLL_MS : POLL_MS * 3);
     return () => clearInterval(timer);
-  }, [signedIn, active, refresh]);
+  }, [signedIn, active, realtimeConnected, refresh]);
 
-  return { worlds, hosting, error, loading, refresh };
+  return { worlds, hosting, hostingStatus, hostingError, realtimeConnected, retrying, retryAnnounce, error, loading, refresh };
 }

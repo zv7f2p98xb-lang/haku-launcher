@@ -1,5 +1,6 @@
 const { clipboard, ipcMain, shell } = require('electron');
 const fsp = require('node:fs/promises');
+const path = require('node:path');
 
 const { GameError } = require('./versions');
 const { listScopes } = require('./instances');
@@ -55,6 +56,26 @@ function registerQolIpc(trustedWindow, getWindow) {
       if (!file || !(await fsp.stat(file).catch(() => null))) throw new GameError('notFound');
       shell.showItemInFolder(file);
       return { ok: true };
+    }),
+  );
+  ipcMain.handle(
+    'crash:disableMod',
+    guard(async (fileName) => {
+      const crash = getLastCrash();
+      if (!crash || !crash.gameDir) throw new GameError('notFound');
+      const state = getGameState();
+      if (state.phase !== 'idle' && state.scope === crash.scope) throw new GameError('profileRunning');
+      if (typeof fileName !== 'string' || !fileName.endsWith('.jar') || path.basename(fileName) !== fileName) {
+        throw new GameError('notFound');
+      }
+      const allowed = (crash.details?.modFiles ?? []).some((m) => m.file === fileName);
+      if (!allowed) throw new GameError('notFound');
+      const modsDir = path.join(crash.gameDir, 'mods');
+      const src = path.join(modsDir, fileName);
+      const dest = path.join(modsDir, `${fileName}.disabled`);
+      if (!(await fsp.stat(src).catch(() => null))) throw new GameError('notFound');
+      await fsp.rename(src, dest);
+      return { ok: true, file: fileName, disabledFile: `${fileName}.disabled` };
     }),
   );
 

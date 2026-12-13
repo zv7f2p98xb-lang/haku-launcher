@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Globe, Loader2, Plus, RefreshCw, Server, Trash2, Users, Wifi, WifiOff, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, Copy, Globe, Loader2, Plus, RefreshCw, Server, Trash2, Users, Wifi, WifiOff, X } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext.jsx';
 import { accountErrorText } from './AccountsCard.jsx';
 import { INPUT_CLASS, PRIMARY_BUTTON } from './ui.jsx';
@@ -129,9 +129,10 @@ export default function QuickJoin({ servers, onJoin, disabled, targetLabel, sign
             profiles={profiles}
             activeProfile={activeProfile}
             disabled={gameBusy}
-            onJoin={(world, profile) => {
-              setOpen(false);
-              onJoinFriend?.(world, profile);
+            onJoin={async (world, profile) => {
+              const res = await onJoinFriend?.(world, profile);
+              if (res?.ok !== false) setOpen(false);
+              return res;
             }}
           />
         </div>
@@ -142,6 +143,42 @@ export default function QuickJoin({ servers, onJoin, disabled, targetLabel, sign
 
 function FriendWorlds({ signedIn, state, profiles, activeProfile, disabled, onJoin }) {
   const { t } = useLanguage();
+  const [copied, setCopied] = useState(false);
+  const [creatingHostId, setCreatingHostId] = useState(null);
+  const [createError, setCreateError] = useState(null);
+  const copyTimer = useRef(null);
+
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
+
+  const handleJoin = async (world, profile) => {
+    if (profile) {
+      setCreateError(null);
+      return onJoin(world, profile);
+    }
+    setCreatingHostId(world.hostId);
+    setCreateError(null);
+    try {
+      const res = await onJoin(world, null);
+      if (res?.error) setCreateError({ hostId: world.hostId, code: res.error });
+      return res;
+    } finally {
+      setCreatingHostId(null);
+    }
+  };
+
+  const copyAddress = () => {
+    const addr = state.hosting?.address;
+    if (!addr || !navigator.clipboard?.writeText) return;
+    navigator.clipboard
+      .writeText(addr)
+      .then(() => {
+        setCopied(true);
+        clearTimeout(copyTimer.current);
+        copyTimer.current = setTimeout(() => setCopied(false), 1800);
+      })
+      .catch(() => {});
+  };
+
   let body;
   if (!signedIn) {
     body = <p className="px-2 py-2 text-[11px] leading-relaxed text-zinc-500">{t('quickJoin.friends.signedOut')}</p>;
@@ -162,7 +199,10 @@ function FriendWorlds({ signedIn, state, profiles, activeProfile, disabled, onJo
             world={world}
             profile={profileForWorld(profiles, world, activeProfile)}
             disabled={disabled}
-            onJoin={onJoin}
+            creating={creatingHostId === world.hostId}
+            busy={Boolean(creatingHostId)}
+            errorCode={createError?.hostId === world.hostId ? createError.code : null}
+            onJoin={handleJoin}
           />
         ))}
       </ul>
@@ -188,21 +228,62 @@ function FriendWorlds({ signedIn, state, profiles, activeProfile, disabled, onJo
           </button>
         )}
       </div>
-      {state.hosting && (
-        <p className="mb-2 flex items-center gap-1.5 rounded-lg bg-emerald-400/10 px-2 py-1.5 text-[11px] font-semibold text-emerald-300">
-          <Globe className="size-3.5 shrink-0" />
-          <span className="truncate">{t('quickJoin.friends.hosting')}</span>
+      {(state.hostingStatus === 'hosted' || (state.hosting && state.hostingStatus !== 'failed' && state.hostingStatus !== 'announcing')) && (
+        <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-emerald-400/10 px-2 py-1.5 text-[11px] font-semibold text-emerald-300">
+          <span className="flex min-w-0 items-center gap-1.5" title={state.hosting?.address}>
+            <Globe className="size-3.5 shrink-0" />
+            <span className="truncate">{t('quickJoin.friends.hosting')}</span>
+          </span>
+          {state.hosting?.address && (
+            <button
+              type="button"
+              onClick={copyAddress}
+              aria-label={t('quickJoin.friends.copyAddress')}
+              title={state.hosting.address}
+              className="flex shrink-0 items-center gap-1 rounded-md bg-emerald-400/20 px-2 py-0.5 text-[10px] font-bold text-emerald-100 transition-colors hover:bg-emerald-400/30"
+            >
+              {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
+              {copied ? t('quickJoin.friends.addressCopied') : t('quickJoin.friends.copyAddress')}
+            </button>
+          )}
+        </div>
+      )}
+      {state.hostingStatus === 'announcing' && (
+        <p className="mb-2 flex items-center gap-1.5 rounded-lg bg-cyan-400/10 px-2 py-1.5 text-[11px] font-semibold text-cyan-200">
+          <Loader2 className="size-3.5 shrink-0 animate-spin" />
+          <span className="truncate">{t('quickJoin.friends.announcing')}</span>
         </p>
       )}
+      {state.hostingStatus === 'failed' && (
+        <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-amber-400/20 bg-amber-400/10 px-2 py-1.5 text-[11px] text-amber-200">
+          <span className="flex min-w-0 items-center gap-1.5 font-semibold">
+            <AlertTriangle className="size-3.5 shrink-0" />
+            <span className="truncate">
+              {state.hostingError === 'worldsNotSetUp' ? t('quickJoin.friends.announceNotSetUp') : t('quickJoin.friends.announceFailed')}
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={state.retryAnnounce}
+            disabled={state.retrying}
+            className="shrink-0 rounded-md bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold text-amber-100 transition-colors hover:bg-amber-400/30 disabled:cursor-wait disabled:opacity-60"
+          >
+            {t('quickJoin.friends.retry')}
+          </button>
+        </div>
+      )}
       {body}
+      {signedIn && state.hostingStatus === 'idle' && (!activeProfile || activeProfile.loader === 'vanilla') && (
+        <p className="mt-2 px-2 text-[10px] leading-relaxed text-zinc-500">{t('quickJoin.friends.vanillaHint')}</p>
+      )}
     </section>
   );
 }
 
-function FriendWorldCard({ world, profile, disabled, onJoin }) {
+function FriendWorldCard({ world, profile, disabled, creating, busy, errorCode, onJoin }) {
   const { t } = useLanguage();
   const loader = LOADER_NAMES[world.loader] ?? world.loader;
-  const canJoin = Boolean(profile) && !disabled;
+  const canJoin = !disabled && !busy;
   return (
     <li>
       <button
@@ -210,7 +291,7 @@ function FriendWorldCard({ world, profile, disabled, onJoin }) {
         onClick={() => onJoin(world, profile)}
         disabled={!canJoin}
         aria-label={t('quickJoin.friends.join', { username: world.username })}
-        title={profile ? t('quickJoin.friends.joinWith', { profile: profile.name }) : undefined}
+        title={profile ? t('quickJoin.friends.joinWith', { profile: profile.name }) : t('quickJoin.friends.createAndJoin', { loader, version: world.mcVersion })}
         className="flex w-full items-center gap-3 rounded-xl border border-emerald-400/15 bg-emerald-400/[0.04] p-2.5 text-left transition-colors hover:border-emerald-300/50 hover:bg-emerald-400/[0.09] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-emerald-400/15 disabled:hover:bg-emerald-400/[0.04]"
       >
         <span className="relative shrink-0">
@@ -225,9 +306,22 @@ function FriendWorldCard({ world, profile, disabled, onJoin }) {
           </span>
           {profile ? (
             <span className="mt-0.5 block truncate text-[11px] text-emerald-300/90">{t('quickJoin.friends.joinWith', { profile: profile.name })}</span>
+          ) : creating ? (
+            <span className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-cyan-300">
+              <Loader2 className="size-3 shrink-0 animate-spin" />
+              {t('quickJoin.friends.creatingProfile')}
+            </span>
           ) : (
-            <span className="mt-0.5 block text-[11px] leading-snug text-amber-200/80">
-              {t('quickJoin.friends.needsPack', { loader, version: world.mcVersion, username: world.username })}
+            <span className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-cyan-300/90">
+              <Plus className="size-3 shrink-0" />
+              <span className="truncate">{t('quickJoin.friends.createAndJoin', { loader, version: world.mcVersion })}</span>
+            </span>
+          )}
+          {errorCode && (
+            <span className="mt-0.5 block text-[11px] text-red-300">
+              {errorCode === 'noLoaderForVersion'
+                ? t('quickJoin.friends.noLoaderForVersion', { loader, version: world.mcVersion })
+                : t('quickJoin.friends.createFailed')}
             </span>
           )}
         </span>

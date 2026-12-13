@@ -60,3 +60,16 @@ create policy "haku worlds: update own" on public.friend_worlds
 
 create policy "haku worlds: delete own" on public.friend_worlds
   for delete to authenticated using (host_id = auth.uid());
+
+-- Realtime: arkadaş dünyaları değiştiğinde (açılma/kapanma) istemcilere anlık bildirim
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'friend_worlds'
+  ) then
+    alter publication supabase_realtime add table public.friend_worlds;
+  end if;
+end $$;

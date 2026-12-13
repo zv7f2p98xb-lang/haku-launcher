@@ -31,6 +31,7 @@ export default function ProfilesView({
   playtime,
 }) {
   const { t } = useLanguage();
+  const [openStoreForId, setOpenStoreForId] = useState(null);
   const list = profiles.profiles;
   const selected = list.find((p) => p.id === selectedId) ?? list[0] ?? null;
 
@@ -46,7 +47,7 @@ export default function ProfilesView({
             <Upload className="size-3.5" />
             {t('profiles.import.button')}
           </button>
-          <button type="button" onClick={onCreate} className={PRIMARY_BUTTON}>
+          <button type="button" onClick={() => onCreate()} className={PRIMARY_BUTTON}>
             <Plus className="size-3.5" strokeWidth={3} />
             {t('profiles.create.button')}
           </button>
@@ -73,6 +74,7 @@ export default function ProfilesView({
                     type="button"
                     onClick={() => {
                       if (!active) playNav();
+                      setOpenStoreForId(null);
                       onSelect(p.id);
                     }}
                     aria-current={active ? 'true' : undefined}
@@ -100,7 +102,23 @@ export default function ProfilesView({
           </ul>
 
           {selected && (
-            <ProfileDetail key={selected.id} profile={selected} profiles={profiles} game={game} onPlay={onPlay} onDeleted={() => onSelect(null)} playtime={playtime?.profiles[selected.id]} />
+            <ProfileDetail
+              key={selected.id}
+              profile={selected}
+              profiles={profiles}
+              allProfiles={list}
+              initialTab={openStoreForId === selected.id ? 'store' : 'installed'}
+              game={game}
+              onPlay={onPlay}
+              onDeleted={() => onSelect(null)}
+              onSwitchToStoreProfile={(id) => {
+                playNav();
+                setOpenStoreForId(id);
+                onSelect(id);
+              }}
+              onCreateProfile={(opts) => onCreate(opts)}
+              playtime={playtime?.profiles[selected.id]}
+            />
           )}
         </div>
       )}
@@ -108,9 +126,20 @@ export default function ProfilesView({
   );
 }
 
-function ProfileDetail({ profile, profiles, game, onPlay, onDeleted, playtime }) {
+function ProfileDetail({
+  profile,
+  profiles,
+  allProfiles,
+  initialTab = 'installed',
+  game,
+  onPlay,
+  onDeleted,
+  onSwitchToStoreProfile,
+  onCreateProfile,
+  playtime,
+}) {
   const { t } = useLanguage();
-  const [tab, setTab] = useState('installed');
+  const [tab, setTab] = useState(initialTab);
   const [installed, setInstalled] = useState([]);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(profile.name);
@@ -274,10 +303,13 @@ function ProfileDetail({ profile, profiles, game, onPlay, onDeleted, playtime })
           <ModStore
             profile={profile}
             installed={installed}
+            allProfiles={allProfiles}
             onChanged={() => {
               profiles.clearProgress(profile.id);
               reloadInstalled();
             }}
+            onSelectProfile={onSwitchToStoreProfile}
+            onCreateProfile={onCreateProfile}
             disabled={gameActive}
           />
         ) : (

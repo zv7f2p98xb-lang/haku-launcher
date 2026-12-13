@@ -348,7 +348,88 @@ function restoreWindow() {
   win.focus();
 }
 
-function attachGameProcess(proc, client, settings, versionId, profileId, gameDir, scope, hostCtx) {
+/**
+ * Windows'ta NightConfig (Forge / NeoForge / Forge Config API Port) atomik config yazarken
+ * (*.toml.new.tmp -> *.toml) antivirus/Defender kilidi yüzünden AccessDeniedException atıp
+ * yarım kalan .new.tmp dosyasını bırakabiliyor. Başlatmadan önce (ve yeniden deneme öncesi)
+ * dolu .new.tmp dosyalarını asıl config dosyasının yerine güvenle taşırız.
+ */
+async function recoverPendingAtomicConfigs(gameDir) {
+  const configRoot = path.join(gameDir, 'config');
+  let recovered = 0;
+
+  async function scan(dir, depth) {
+    let entries;
+    try {
+      entries = await fsp.readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (depth < 2) await scan(full, depth + 1);
+        continue;
+      }
+      if (!entry.isFile() || !entry.name.endsWith('.new.tmp')) continue;
+      const target = full.slice(0, -'.new.tmp'.length);
+      if (!target) continue;
+      const stat = await fsp.stat(full).catch(() => null);
+      if (!stat || stat.size === 0) {
+        await fsp.rm(full, { force: true }).catch(() => {});
+        continue;
+      }
+      await fsp.chmod(target, 0o666).catch(() => {});
+      let moved = false;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        try {
+          await fsp.rename(full, target);
+          moved = true;
+          break;
+        } catch (err) {
+          if (attempt < 3 && (err?.code === 'EPERM' || err?.code === 'EACCES' || err?.code === 'EBUSY')) {
+            await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+            continue;
+          }
+          // Bazı Windows kilitlerinde rename yerine üzerine kopyalayıp .new.tmp silmek çalışır
+          try {
+            await fsp.copyFile(full, target);
+            await fsp.rm(full, { force: true }).catch(() => {});
+            moved = true;
+          } catch {
+            // Dosya hâlâ kalıcı olarak kilitliyse oyun normal akışta raporlasın
+          }
+          break;
+        }
+      }
+      if (moved) {
+        recovered++;
+        log('info', `[Haku]: Recovered pending config file: ${path.relative(gameDir, target)}`);
+      }
+    }
+  }
+
+  await scan(configRoot, 0);
+  return recovered;
+}
+
+const FORGE_FIRST_PATCH_RE = /Could not find net\/minecraft\/client\/Minecraft\.class in classloader SecureModuleClassLoader/i;
+const NIGHTCONFIG_ATOMIC_DENIED_RE =
+  /(?:WritingException:\s*Failed to write \(REPLACE_ATOMIC\) the config to:|java\.nio\.file\.AccessDeniedException:[^\n]*\.new\.tmp)/i;
+
+function cloneLaunchOptions(options) {
+  return {
+    ...options,
+    version: options.version ? { ...options.version } : options.version,
+    memory: options.memory ? { ...options.memory } : options.memory,
+    window: options.window ? { ...options.window } : options.window,
+    overrides: options.overrides ? { ...options.overrides } : {},
+    ...(options.customArgs ? { customArgs: [...options.customArgs] } : {}),
+    ...(options.customLaunchArgs ? { customLaunchArgs: [...options.customLaunchArgs] } : {}),
+  };
+}
+
+function attachGameProcess(proc, client, settings, versionId, profileId, gameDir, scope, hostCtx, retryCtx = null) {
   gameProcess = proc;
   lanHost.start(hostCtx);
   activity.start(hostCtx);
@@ -373,7 +454,26 @@ function attachGameProcess(proc, client, settings, versionId, profileId, gameDir
   client.once('data', () => setTimeout(applyOnce, 1500));
 
   let exited = false;
-  const onExit = (code) => {
+  const finishExit = (code, ms, crashed, sessionLogs) => {
+    log(crashed ? 'error' : 'info', `[Haku]: Minecraft exited (exit code ${code}).`);
+    flushLogs();
+    if (windowChanged || crashed) restoreWindow();
+    send('game:exit', { versionId, profileId, scope, code, crashed, playedMs: ms });
+    setIdle();
+
+    if (crashed) {
+      // Bu oturumun logları (tampon taştıysa elde kalanlar) + crash-reports + hs_err
+      analyzeCrash({ gameDir, startedAt: session.startedAt, logs: sessionLogs, code })
+        .then((analysis) => {
+          lastCrash = { ...analysis, versionId, profileId, scope, gameDir };
+          log('info', `[Haku]: Crash analysis: ${analysis.reason}`);
+          send('game:crashAnalysis', lastCrash);
+        })
+        .catch((err) => log('error', `[Haku]: Crash analysis failed: ${err.message}`));
+    }
+  };
+
+  const onExit = async (code) => {
     if (exited) return;
     exited = true;
     clearTimeout(fallback);
@@ -383,23 +483,40 @@ function attachGameProcess(proc, client, settings, versionId, profileId, gameDir
     activity.stop();
     const { ms } = session.stop();
     const crashed = code !== 0;
-    log(crashed ? 'error' : 'info', `[Haku]: Minecraft exited (exit code ${code}).`);
-    flushLogs();
-    if (windowChanged || crashed) restoreWindow();
-    send('game:exit', { versionId, profileId, scope, code, crashed, playedMs: ms });
-    setIdle();
+    const sessionLogs = logBuffer.filter((entry) => entry.time >= session.startedAt);
 
-    if (crashed) {
-      // Bu oturumun logları (tampon taştıysa elde kalanlar) + crash-reports + hs_err
-      const logs = logBuffer.filter((entry) => entry.time >= session.startedAt);
-      analyzeCrash({ gameDir, startedAt: session.startedAt, logs, code })
-        .then((analysis) => {
-          lastCrash = { ...analysis, versionId, profileId, scope };
-          log('info', `[Haku]: Crash analysis: ${analysis.reason}`);
-          send('game:crashAnalysis', lastCrash);
-        })
-        .catch((err) => log('error', `[Haku]: Crash analysis failed: ${err.message}`));
+    if (crashed && retryCtx) {
+      const logText = sessionLogs.map((entry) => entry.text).join('\n');
+      const isForgeLike = hostCtx.loader === 'forge' || hostCtx.loader === 'neoforge';
+
+      // 1) Modern Forge (1.20.4+ / 1.21.x) ilk açılışta client jar'ı JVM başladıktan sonra üretiyor;
+      //    SecureModuleClassLoader o JVM'de jar'ı göremediği için 1 kez otomatik yeniden başlatıyoruz.
+      if (isForgeLike && retryCtx.forgeRetries < 1 && FORGE_FIRST_PATCH_RE.test(logText)) {
+        log('info', '[Haku]: Forge finished preparing the client jar; restarting Minecraft automatically…');
+        flushLogs();
+        const res = await spawnClient(retryCtx.options, settings, versionId, profileId, hostCtx, {
+          ...retryCtx,
+          forgeRetries: retryCtx.forgeRetries + 1,
+        });
+        if (res?.ok) return;
+      }
+
+      // 2) Windows'ta NightConfig (REPLACE_ATOMIC) geçici Defender/dosya kilidine takıldıysa
+      //    .new.tmp dosyasını asıl config'e taşıyıp otomatik yeniden dene.
+      if (process.platform === 'win32' && retryCtx.configRetries < 3 && NIGHTCONFIG_ATOMIC_DENIED_RE.test(logText)) {
+        log('info', '[Haku]: Windows temporarily locked a mod config file; recovering and restarting automatically…');
+        flushLogs();
+        await new Promise((r) => setTimeout(r, 700));
+        await recoverPendingAtomicConfigs(gameDir);
+        const res = await spawnClient(retryCtx.options, settings, versionId, profileId, hostCtx, {
+          ...retryCtx,
+          configRetries: retryCtx.configRetries + 1,
+        });
+        if (res?.ok) return;
+      }
     }
+
+    finishExit(code, ms, crashed, sessionLogs);
   };
 
   proc.once('close', onExit);
@@ -526,18 +643,11 @@ async function applyWardrobeSkin(profileId, auth) {
   }
 }
 
-async function runClient(options, settings, versionId, profileId, join = null, hostCtx = null) {
-  options.authorization = await resolveAuth(settings);
-  await applyWardrobeSkin(profileId, options.authorization);
-  if (join) {
-    options.quickPlay = join.quickPlay;
-    log('info', `[Haku]: Joining ${join.server.name} (${join.server.address})`);
-    if (join.server.id != null) updateServer(join.server.id, { lastJoined: Date.now() });
-  }
+async function spawnClient(options, settings, versionId, profileId, hostCtx, retryCtx) {
   setPhase('downloading');
   const client = new HakuClient();
   const lastFailure = wireClient(client);
-  const proc = await client.launch(options);
+  const proc = await client.launch(cloneLaunchOptions(options));
   flushProgress();
 
   if (!proc) {
@@ -546,8 +656,23 @@ async function runClient(options, settings, versionId, profileId, join = null, h
   }
   const gameDir = options.overrides.gameDirectory ?? options.root;
   const scope = scopeForLaunch({ profileId, versionId, isolated: Boolean(options.overrides.gameDirectory) && !profileId });
-  attachGameProcess(proc, client, settings, versionId, profileId, gameDir, scope, hostCtx ?? { profileId, profileName: null, mcVersion: versionId, loader: 'vanilla' });
+  attachGameProcess(proc, client, settings, versionId, profileId, gameDir, scope, hostCtx, retryCtx);
   return { ok: true };
+}
+
+async function runClient(options, settings, versionId, profileId, join = null, hostCtx = null) {
+  options.authorization = await resolveAuth(settings);
+  await applyWardrobeSkin(profileId, options.authorization);
+  if (join) {
+    options.quickPlay = join.quickPlay;
+    log('info', `[Haku]: Joining ${join.server.name} (${join.server.address})`);
+    if (join.server.id != null) updateServer(join.server.id, { lastJoined: Date.now() });
+  }
+  const gameDir = options.overrides.gameDirectory ?? options.root;
+  await recoverPendingAtomicConfigs(gameDir);
+  const resolvedHostCtx = hostCtx ?? { profileId, profileName: null, mcVersion: versionId, loader: 'vanilla' };
+  const retryCtx = { options: cloneLaunchOptions(options), forgeRetries: 0, configRetries: 0 };
+  return spawnClient(options, settings, versionId, profileId, resolvedHostCtx, retryCtx);
 }
 
 /** Sürüm seçiciden doğrudan (profilsiz, vanilla) başlatma */

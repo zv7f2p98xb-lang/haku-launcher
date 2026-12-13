@@ -4,6 +4,17 @@ out/
 *.log
 release/
 
+# Minecraft oyun / test ve derleme çıktıları (ajan taraması ve git dışı)
+*.jar
+assets/
+libraries/
+versions/
+logs/
+crash-reports/
+natives/
+target/
+
 # Kişisel notlar: GitHub'a gönderilmez (yalnızca yerelde)
 HAKU_DEVLOG.md
 HAKU_GEMINI_BRIEF.md
+antigravity_haku_projesi_verimlilik_rehberi_revize.md

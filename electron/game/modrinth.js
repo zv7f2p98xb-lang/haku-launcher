@@ -21,6 +21,7 @@ const MOD_LOADERS = {
   forge: ['forge'],
   neoforge: ['neoforge'],
 };
+const SEARCH_LOADERS = new Set(['fabric', 'forge', 'neoforge', 'quilt']);
 
 const FPS_PACK = ['sodium', 'lithium', 'ferrite-core'];
 
@@ -87,17 +88,21 @@ async function installedItems(dir) {
 // ---------------------------------------------------------------------------
 
 /**
- * @param {{ query?: string, type?: 'mod'|'shader'|'resourcepack', categories?: string[],
- *           sort?: string, offset?: number, limit?: number }} params
+ * @param {{ query?: string, type?: 'mod'|'shader'|'resourcepack', loader?: 'fabric'|'forge'|'neoforge'|'quilt',
+ *           categories?: string[], sort?: string, offset?: number, limit?: number }} params
  * @param {{ mcVersion: string, loader: string, gameDir: string }} profile
  */
 async function search(params, profile) {
   const type = CONTENT_TYPES[params?.type] ? params.type : 'mod';
   const facets = [[`project_type:${type}`], [`versions:${profile.mcVersion}`]];
   if (type === 'mod') {
-    const loaders = MOD_LOADERS[profile.loader];
-    if (!loaders) return { hits: [], total: 0, offset: 0, needsLoader: true };
-    facets.push(loaders.map((l) => `categories:${l}`));
+    if (SEARCH_LOADERS.has(params?.loader)) {
+      facets.push([`categories:${params.loader}`]);
+    } else {
+      const loaders = MOD_LOADERS[profile.loader];
+      if (!loaders) return { hits: [], total: 0, offset: 0, needsLoader: true };
+      facets.push(loaders.map((l) => `categories:${l}`));
+    }
   }
   for (const c of (Array.isArray(params?.categories) ? params.categories : []).filter(isCategory).slice(0, 5)) {
     facets.push([`categories:${c}`]);

@@ -1,11 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Download, Heart, Loader2, Search, Sparkles, Trash2 } from 'lucide-react';
+import { Check, Download, Heart, Loader2, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext.jsx';
-import { playSuccess } from '../audio/sfx.js';
-import { PRIMARY_BUTTON } from './ui.jsx';
+import { playNav, playSuccess } from '../audio/sfx.js';
+import { LoaderBadge, PRIMARY_BUTTON, SECONDARY_BUTTON } from './ui.jsx';
 import { errorText } from './CreateProfileDialog.jsx';
 
-const TYPES = ['mod', 'shader', 'resourcepack'];
+const MOD_LOADERS = ['fabric', 'forge', 'neoforge', 'quilt'];
+const EXTRA_TYPES = ['shader', 'resourcepack'];
+const COMPATIBLE_LOADERS = {
+  fabric: new Set(['fabric']),
+  quilt: new Set(['quilt', 'fabric']),
+  forge: new Set(['forge']),
+  neoforge: new Set(['neoforge']),
+};
+const defaultTabFor = (loader) => (MOD_LOADERS.includes(loader) ? loader : 'fabric');
 const SORTS = ['relevance', 'downloads', 'follows', 'updated', 'newest'];
 const PAGE = 20;
 // Shader'lar Fabric/Quilt/NeoForge'da Iris moduyla çalışır
@@ -27,9 +35,17 @@ async function loadCategories() {
  * Modrinth mağazası: profilin Minecraft sürümü ve loader'ı ile uyumlu içerik.
  * installed: profilde kurulu içerik listesi (Kurulu/Kaldır durumu ve Iris kontrolü için)
  */
-export default function ModStore({ profile, installed, onChanged, disabled }) {
+export default function ModStore({
+  profile,
+  installed,
+  allProfiles,
+  onChanged,
+  onSelectProfile,
+  onCreateProfile,
+  disabled,
+}) {
   const { t } = useLanguage();
-  const [type, setType] = useState('mod');
+  const [tab, setTab] = useState(() => defaultTabFor(profile.loader));
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
   const [sort, setSort] = useState('relevance');
@@ -40,6 +56,24 @@ export default function ModStore({ profile, installed, onChanged, disabled }) {
   const [error, setError] = useState(null);
   const [ops, setOps] = useState({}); // projectId → { busy, error }
   const requestId = useRef(0);
+
+  const isModTab = MOD_LOADERS.includes(tab);
+  const type = isModTab ? 'mod' : tab;
+  const modLoader = isModTab ? tab : null;
+  const canInstallMod = !isModTab || Boolean(COMPATIBLE_LOADERS[profile.loader]?.has(tab));
+
+  useEffect(() => {
+    setTab(defaultTabFor(profile.loader));
+  }, [profile.id, profile.loader]);
+
+  const matchingProfile = useMemo(() => {
+    if (!isModTab || canInstallMod || !Array.isArray(allProfiles)) return null;
+    return (
+      allProfiles.find((p) => p.id !== profile.id && p.mcVersion === profile.mcVersion && p.loader === tab) ??
+      allProfiles.find((p) => p.id !== profile.id && p.mcVersion === profile.mcVersion && COMPATIBLE_LOADERS[p.loader]?.has(tab)) ??
+      null
+    );
+  }, [allProfiles, canInstallMod, isModTab, profile.id, profile.mcVersion, tab]);
 
   const compact = useMemo(() => new Intl.NumberFormat(t('meta.dateLocale'), { notation: 'compact' }), [t]);
 
@@ -62,9 +96,11 @@ export default function ModStore({ profile, installed, onChanged, disabled }) {
       const id = ++requestId.current;
       setLoading(true);
       setError(null);
+      if (offset === 0) setResult({ hits: [], total: 0, needsLoader: false });
       const res = await modrinth.search(profile.id, {
         query: debounced,
         type,
+        loader: modLoader ?? undefined,
         sort,
         categories: category ? [category] : [],
         offset,
@@ -82,7 +118,7 @@ export default function ModStore({ profile, installed, onChanged, disabled }) {
         needsLoader: Boolean(res.needsLoader),
       }));
     },
-    [profile.id, debounced, type, sort, category],
+    [profile.id, debounced, type, modLoader, sort, category],
   );
 
   useEffect(() => {
@@ -108,33 +144,75 @@ export default function ModStore({ profile, installed, onChanged, disabled }) {
   const uninstall = (projectId) => run(projectId, (m) => m.uninstall(profile.id, projectId));
 
   const typeCategories = categories.filter((c) => c.type === type && c.header === 'categories');
+  const searchPlaceholder = isModTab
+    ? t('store.searchModsPlaceholder', { loader: t(`profiles.loaders.${tab}`) })
+    : t('store.searchPlaceholder');
+
+  const selectTab = (next) => {
+    if (next === tab) return;
+    playNav();
+    setTab(next);
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-2">
-        <div className="flex gap-1 rounded-xl bg-white/5 p-1">
-          {TYPES.map((id) => (
+      <div
+        role="tablist"
+        aria-label={t('store.tabsLabel')}
+        className="flex flex-wrap items-center gap-1 self-start rounded-xl bg-white/5 p-1"
+      >
+        {MOD_LOADERS.map((id) => {
+          const active = tab === id;
+          const isProfileLoader = profile.loader === id;
+          return (
             <button
               key={id}
               type="button"
-              onClick={() => setType(id)}
-              aria-pressed={type === id}
+              role="tab"
+              aria-selected={active}
+              onClick={() => selectTab(id)}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                active ? 'bg-cyan-400 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              {isProfileLoader && (
+                <span
+                  title={t('store.activeProfileLoader', { loader: t(`profiles.loaders.${id}`) })}
+                  className={`size-1.5 rounded-full ${active ? 'bg-zinc-950' : 'bg-cyan-400'}`}
+                />
+              )}
+              {t(`profiles.loaders.${id}`)}
+            </button>
+          );
+        })}
+        <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-white/10" />
+        {EXTRA_TYPES.map((id) => {
+          const active = tab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => selectTab(id)}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                type === id ? 'bg-cyan-400 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200'
+                active ? 'bg-cyan-400 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
               {t(`store.types.${id}`)}
             </button>
-          ))}
-        </div>
+          );
+        })}
+      </div>
 
-        <label className="glass ml-auto flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 focus-within:border-cyan-400/40">
+      <div className="mt-2.5 flex items-center gap-2">
+        <label className="glass flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 focus-within:border-cyan-400/40">
           <Search className="size-4 text-zinc-500" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('store.searchPlaceholder')}
-            aria-label={t('store.searchPlaceholder')}
+            placeholder={searchPlaceholder}
+            aria-label={searchPlaceholder}
             className="w-full bg-transparent text-sm text-zinc-200 placeholder:text-zinc-600 focus:outline-none"
           />
         </label>
@@ -170,6 +248,35 @@ export default function ModStore({ profile, installed, onChanged, disabled }) {
         </div>
       )}
 
+      {isModTab && !canInstallMod && (
+        <div className="mt-3 flex items-center gap-3 rounded-xl border border-amber-400/20 bg-amber-400/5 px-4 py-2.5">
+          <p className="flex-1 text-xs text-amber-200">
+            {profile.loader === 'vanilla'
+              ? t('store.vanillaLoaderHint', { loader: t(`profiles.loaders.${tab}`) })
+              : t('store.mismatchLoaderHint', {
+                  profileLoader: t(`profiles.loaders.${profile.loader}`),
+                  loader: t(`profiles.loaders.${tab}`),
+                })}
+          </p>
+          {matchingProfile && onSelectProfile ? (
+            <button type="button" onClick={() => onSelectProfile(matchingProfile.id)} className={SECONDARY_BUTTON}>
+              {t('store.switchProfile', { name: matchingProfile.name })}
+            </button>
+          ) : (
+            onCreateProfile && (
+              <button
+                type="button"
+                onClick={() => onCreateProfile({ mcVersion: profile.mcVersion, loader: tab })}
+                className={PRIMARY_BUTTON}
+              >
+                <Plus className="size-3.5" />
+                {t('store.createLoaderProfile', { loader: t(`profiles.loaders.${tab}`) })}
+              </button>
+            )
+          )}
+        </div>
+      )}
+
       {type === 'shader' && IRIS_LOADERS.has(profile.loader) && !hasIris && (
         <div className="mt-3 flex items-center gap-3 rounded-xl border border-cyan-400/20 bg-cyan-400/5 px-4 py-2.5">
           <Sparkles className="size-4 shrink-0 text-cyan-300" />
@@ -194,8 +301,9 @@ export default function ModStore({ profile, installed, onChanged, disabled }) {
         )}
 
         {result.hits.map((hit) => {
-          const isInstalled = installedIds.has(hit.projectId);
+          const isInstalled = canInstallMod && installedIds.has(hit.projectId);
           const op = ops[hit.projectId] ?? {};
+          const hitLoaders = isModTab ? MOD_LOADERS.filter((l) => hit.categories?.includes(l)) : [];
           return (
             <li key={hit.projectId} className="glass flex items-start gap-4 rounded-xl px-4 py-3">
               {hit.iconUrl ? (
@@ -209,7 +317,7 @@ export default function ModStore({ profile, installed, onChanged, disabled }) {
                   <span className="shrink-0 text-xs text-zinc-500">{t('store.by', { author: hit.author })}</span>
                 </div>
                 <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-zinc-400">{hit.description}</p>
-                <div className="mt-1.5 flex items-center gap-3 text-[11px] text-zinc-500">
+                <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[11px] text-zinc-500">
                   <span className="flex items-center gap-1">
                     <Download className="size-3" />
                     {compact.format(hit.downloads)}
@@ -218,12 +326,28 @@ export default function ModStore({ profile, installed, onChanged, disabled }) {
                     <Heart className="size-3" />
                     {compact.format(hit.follows)}
                   </span>
+                  {hitLoaders.length > 0 && (
+                    <span className="flex flex-wrap items-center gap-1">
+                      {hitLoaders.map((l) => (
+                        <LoaderBadge key={l} loader={l}>
+                          {t(`profiles.loaders.${l}`)}
+                        </LoaderBadge>
+                      ))}
+                    </span>
+                  )}
                 </div>
                 {op.error && <p className="mt-1.5 text-xs text-red-300">{errorText(t, op.error)}</p>}
               </div>
 
               <div className="flex shrink-0 flex-col items-end gap-1.5">
-                {isInstalled ? (
+                {!canInstallMod ? (
+                  <span
+                    title={t('store.requiresLoaderHint', { loader: t(`profiles.loaders.${tab}`) })}
+                    className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-semibold text-zinc-500"
+                  >
+                    {t('store.requiresLoader', { loader: t(`profiles.loaders.${tab}`) })}
+                  </span>
+                ) : isInstalled ? (
                   <>
                     <span className="flex items-center gap-1 text-xs font-semibold text-emerald-300">
                       <Check className="size-3.5" strokeWidth={3} />
@@ -268,7 +392,7 @@ export default function ModStore({ profile, installed, onChanged, disabled }) {
           </li>
         )}
       </ul>
-      <p className="pt-2 text-[10px] text-zinc-600">{t('store.attribution')}</p>
+      <p className="pt-2 text-[10px] text-zinc-600">{t('store.attribution', { version: profile.mcVersion })}</p>
     </div>
   );
 }

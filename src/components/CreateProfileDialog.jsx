@@ -28,14 +28,14 @@ export function errorText(t, res) {
  * Yeni profil: Minecraft sürümü + loader (Vanilla / Fabric / Quilt / Forge / NeoForge) + sürümü,
  * isteğe bağlı performans modları.
  */
-export default function CreateProfileDialog({ versions, defaultVersion, profiles, onClose, onCreated }) {
+export default function CreateProfileDialog({ versions, defaultVersion, defaultLoader = 'fabric', profiles, onClose, onCreated }) {
   const { t } = useLanguage();
   const releases = useMemo(() => versions.filter((v) => v.type === 'release'), [versions]);
   const [name, setName] = useState('');
   const [mcVersion, setMcVersion] = useState(
     releases.some((v) => v.id === defaultVersion) ? defaultVersion : (releases[0]?.id ?? ''),
   );
-  const [loader, setLoader] = useState('fabric');
+  const [loader, setLoader] = useState(LOADERS.includes(defaultLoader) ? defaultLoader : 'fabric');
   const [loaderVersions, setLoaderVersions] = useState({ loading: false, list: [], error: null });
   const [loaderVersion, setLoaderVersion] = useState('');
   const [fpsBoost, setFpsBoost] = useState(true);
